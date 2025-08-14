@@ -91,12 +91,14 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-card border-r">
       {/* Header */}
-      <div className="flex items-center gap-3 p-4 border-b">
-        <Logo size="sm" />
+      <div className="flex items-center justify-between p-3 border-b min-h-[60px]">
+        <div className="flex-1 min-w-0">
+          <Logo size="sm" />
+        </div>
         <Button
           variant="ghost"
           size="sm"
-          className="lg:hidden ml-auto"
+          className="lg:hidden flex-shrink-0 ml-2"
           onClick={onToggle}
         >
           <X size={16} />
