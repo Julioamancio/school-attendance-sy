@@ -1,4 +1,3 @@
-import { useKV } from '@github/spark/hooks'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Badge } from '@/components/ui/badge'
@@ -15,6 +14,7 @@ import {
   X
 } from '@phosphor-icons/react'
 import { User, Page } from '../../App'
+import { Logo } from '../common/Logo'
 
 interface SidebarProps {
   user: User
@@ -84,8 +84,6 @@ const navItems: NavItem[] = [
 ]
 
 export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onLogout }: SidebarProps) {
-  const [logoUrl] = useKV('logo_url', 'https://via.placeholder.com/40x40/4F46E5/FFFFFF?text=CSA')
-
   const filteredNavItems = navItems.filter(item => 
     item.roles.includes(user.role)
   )
@@ -94,19 +92,11 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
     <div className="flex flex-col h-full bg-card border-r">
       {/* Header */}
       <div className="flex items-center gap-3 p-4 border-b">
-        <img 
-          src={logoUrl} 
-          alt="Logo CSA" 
-          className="h-10 w-10 object-contain rounded-lg"
-        />
-        <div className="flex-1">
-          <h1 className="text-lg font-bold text-foreground">CSA Chamada</h1>
-          <p className="text-xs text-muted-foreground">Sistema de Presença</p>
-        </div>
+        <Logo size="sm" />
         <Button
           variant="ghost"
           size="sm"
-          className="lg:hidden"
+          className="lg:hidden ml-auto"
           onClick={onToggle}
         >
           <X size={16} />

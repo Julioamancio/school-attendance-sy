@@ -10,13 +10,13 @@ import {
   TrendingUp
 } from '@phosphor-icons/react'
 import { User } from '../../App'
+import { Logo } from '../common/Logo'
 
 interface DashboardProps {
   user: User
 }
 
 export function Dashboard({ user }: DashboardProps) {
-  const [logoUrl] = useKV('logo_url', 'https://via.placeholder.com/60x60/4F46E5/FFFFFF?text=CSA')
   const [turmas] = useKV('turmas', [])
   const [professores] = useKV('professores', [])
   const [alunos] = useKV('alunos', [])
@@ -74,14 +74,10 @@ export function Dashboard({ user }: DashboardProps) {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <img 
-          src={logoUrl} 
-          alt="Logo CSA" 
-          className="h-12 w-12 object-contain rounded-lg"
-        />
+        <Logo size="md" />
         <div>
           <h1 className="text-3xl font-bold text-foreground">
-            Bem-vindo ao CSA Chamada
+            Bem-vindo ao Sistema
           </h1>
           <p className="text-muted-foreground">
             Olá, {user.name}! {' '}
