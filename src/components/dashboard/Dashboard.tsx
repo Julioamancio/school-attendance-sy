@@ -1,0 +1,195 @@
+import { useKV } from '@github/spark/hooks'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { 
+  Users, 
+  GraduationCap, 
+  Student, 
+  ClipboardText, 
+  CheckSquare,
+  TrendingUp
+} from '@phosphor-icons/react'
+import { User } from '../../App'
+
+interface DashboardProps {
+  user: User
+}
+
+export function Dashboard({ user }: DashboardProps) {
+  const [logoUrl] = useKV('logo_url', 'https://via.placeholder.com/60x60/4F46E5/FFFFFF?text=CSA')
+  const [turmas] = useKV('turmas', [])
+  const [professores] = useKV('professores', [])
+  const [alunos] = useKV('alunos', [])
+  const [atividades] = useKV('atividades', [])
+  const [chamadas] = useKV('chamadas', [])
+
+  const stats = [
+    {
+      title: 'Total de Turmas',
+      value: turmas.length,
+      icon: <Users className="h-6 w-6 text-primary" />,
+      description: 'Turmas cadastradas',
+      show: user.role === 'ADM'
+    },
+    {
+      title: 'Professores',
+      value: professores.length,
+      icon: <GraduationCap className="h-6 w-6 text-accent" />,
+      description: 'Professores ativos',
+      show: user.role === 'ADM'
+    },
+    {
+      title: 'Alunos',
+      value: alunos.length,
+      icon: <Student className="h-6 w-6 text-secondary" />,
+      description: 'Alunos matriculados',
+      show: true
+    },
+    {
+      title: 'Atividades',
+      value: atividades.length,
+      icon: <ClipboardText className="h-6 w-6 text-muted-foreground" />,
+      description: user.role === 'ADM' ? 'Total de atividades' : 'Suas atividades',
+      show: true
+    },
+    {
+      title: 'Chamadas Lançadas',
+      value: chamadas.length,
+      icon: <CheckSquare className="h-6 w-6 text-green-600" />,
+      description: 'Presenças registradas',
+      show: true
+    },
+    {
+      title: 'Taxa de Presença',
+      value: '85%',
+      icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
+      description: 'Média geral',
+      show: true
+    }
+  ]
+
+  const visibleStats = stats.filter(stat => stat.show)
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center gap-4">
+        <img 
+          src={logoUrl} 
+          alt="Logo CSA" 
+          className="h-12 w-12 object-contain rounded-lg"
+        />
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">
+            Bem-vindo ao CSA Chamada
+          </h1>
+          <p className="text-muted-foreground">
+            Olá, {user.name}! {' '}
+            <Badge variant={user.role === 'ADM' ? 'default' : 'secondary'}>
+              {user.role}
+            </Badge>
+          </p>
+        </div>
+      </div>
+
+      {/* Stats Grid */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {visibleStats.map((stat, index) => (
+          <Card key={index}>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">
+                {stat.title}
+              </CardTitle>
+              {stat.icon}
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{stat.value}</div>
+              <p className="text-xs text-muted-foreground">
+                {stat.description}
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Quick Actions */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ClipboardText className="h-5 w-5" />
+              Atividades Recentes
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {atividades.length > 0 ? (
+              <div className="space-y-2">
+                {atividades.slice(0, 3).map((atividade: any, index: number) => (
+                  <div key={index} className="flex justify-between items-center p-2 rounded-lg bg-muted">
+                    <div>
+                      <p className="font-medium">{atividade.nome}</p>
+                      <p className="text-sm text-muted-foreground">{atividade.turma}</p>
+                    </div>
+                    <Badge variant="outline">{atividade.tipo}</Badge>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-muted-foreground text-center py-4">
+                Nenhuma atividade cadastrada
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CheckSquare className="h-5 w-5" />
+              Próximas Chamadas
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <div className="flex justify-between items-center p-2 rounded-lg bg-muted">
+                <div>
+                  <p className="font-medium">Matemática - Prova</p>
+                  <p className="text-sm text-muted-foreground">9º Ano A</p>
+                </div>
+                <Badge>Hoje</Badge>
+              </div>
+              <div className="flex justify-between items-center p-2 rounded-lg bg-muted">
+                <div>
+                  <p className="font-medium">História - Seminário</p>
+                  <p className="text-sm text-muted-foreground">8º Ano B</p>
+                </div>
+                <Badge variant="outline">Amanhã</Badge>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Role-specific content */}
+      {user.role === 'PROFESSOR' && user.turmasVinculadas && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Suas Turmas</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-2 md:grid-cols-2">
+              {user.turmasVinculadas.map((turmaId, index) => (
+                <div key={index} className="p-3 rounded-lg bg-muted">
+                  <p className="font-medium">Turma {turmaId}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {Math.floor(Math.random() * 30) + 20} alunos
+                  </p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}
