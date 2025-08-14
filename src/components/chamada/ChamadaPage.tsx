@@ -169,7 +169,6 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               <SelectValue placeholder="Selecione uma atividade para lançar a chamada" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="selecionar" disabled>Selecione uma atividade</SelectItem>
               {atividadesDisponiveis.map((atividade: any) => (
                 <SelectItem key={atividade.id} value={atividade.id}>
                   <div className="flex items-center gap-2">

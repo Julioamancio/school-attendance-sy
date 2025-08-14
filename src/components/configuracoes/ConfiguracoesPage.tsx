@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,20 +14,30 @@ interface ConfiguracoesPageProps {
 }
 
 export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
-  const [logoUrl, setLogoUrl] = useKV('logo_url', 'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=CSA')
+  const [logoUrl, setLogoUrl] = useKV('logo_url', 'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80')
   const [nomeInstituicao, setNomeInstituicao] = useKV('nome_instituicao', 'CSA Chamada')
   const [descricaoInstituicao, setDescricaoInstituicao] = useKV('descricao_instituicao', 'Sistema de Presença Escolar')
   const [emailContato, setEmailContato] = useKV('email_contato', 'contato@csa.edu.br')
   const [telefoneContato, setTelefoneContato] = useKV('telefone_contato', '(11) 99999-9999')
   const [enderecoInstituicao, setEnderecoInstituicao] = useKV('endereco_instituicao', '')
   
-  const [tempLogoUrl, setTempLogoUrl] = useState(logoUrl)
-  const [tempNome, setTempNome] = useState(nomeInstituicao)
-  const [tempDescricao, setTempDescricao] = useState(descricaoInstituicao)
-  const [tempEmail, setTempEmail] = useState(emailContato)
-  const [tempTelefone, setTempTelefone] = useState(telefoneContato)
-  const [tempEndereco, setTempEndereco] = useState(enderecoInstituicao)
+  const [tempLogoUrl, setTempLogoUrl] = useState('')
+  const [tempNome, setTempNome] = useState('')
+  const [tempDescricao, setTempDescricao] = useState('')
+  const [tempEmail, setTempEmail] = useState('')
+  const [tempTelefone, setTempTelefone] = useState('')
+  const [tempEndereco, setTempEndereco] = useState('')
   const [salvando, setSalvando] = useState(false)
+
+  // Sincronizar valores temporários com os valores persistidos
+  useEffect(() => {
+    setTempLogoUrl(logoUrl)
+    setTempNome(nomeInstituicao)
+    setTempDescricao(descricaoInstituicao)
+    setTempEmail(emailContato)
+    setTempTelefone(telefoneContato)
+    setTempEndereco(enderecoInstituicao)
+  }, [logoUrl, nomeInstituicao, descricaoInstituicao, emailContato, telefoneContato, enderecoInstituicao])
 
   if (user.role !== 'ADM') {
     return (
@@ -41,34 +51,34 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
     setSalvando(true)
     
     try {
-      await Promise.all([
-        setLogoUrl(tempLogoUrl),
-        setNomeInstituicao(tempNome),
-        setDescricaoInstituicao(tempDescricao),
-        setEmailContato(tempEmail),
-        setTelefoneContato(tempTelefone),
-        setEnderecoInstituicao(tempEndereco)
-      ])
+      // Usar as funções de set diretamente
+      setLogoUrl(tempLogoUrl)
+      setNomeInstituicao(tempNome)
+      setDescricaoInstituicao(tempDescricao)
+      setEmailContato(tempEmail)
+      setTelefoneContato(tempTelefone)
+      setEnderecoInstituicao(tempEndereco)
       
       toast.success('Configurações salvas com sucesso!')
     } catch (error) {
       toast.error('Erro ao salvar configurações')
+      console.error('Erro ao salvar configurações:', error)
     } finally {
       setSalvando(false)
     }
   }
 
   const handleResetLogo = () => {
-    const defaultLogo = 'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=CSA'
+    const defaultLogo = 'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80'
     setTempLogoUrl(defaultLogo)
     toast.info('Logo redefinida para o padrão')
   }
 
   const logosExemplo = [
-    'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=CSA',
-    'https://via.placeholder.com/80x80/059669/FFFFFF?text=EDU',
-    'https://via.placeholder.com/80x80/DC2626/FFFFFF?text=ESC',
-    'https://via.placeholder.com/80x80/7C3AED/FFFFFF?text=ACA'
+    'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
+    'https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
+    'https://images.unsplash.com/photo-1571260899304-425eee4c7efc?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
+    'https://images.unsplash.com/photo-1560472354-b33ff0c44a43?w=80&h=80&fit=crop&crop=center&auto=format&q=80'
   ]
 
   return (

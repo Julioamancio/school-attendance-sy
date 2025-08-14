@@ -7,14 +7,14 @@ interface DynamicLogoProps {
 }
 
 export function DynamicLogo({ size = 'md', className = '' }: DynamicLogoProps) {
-  const [logoUrl] = useKV('logo_url', CONFIG.LOGO_URL)
+  const [logoUrl] = useKV('logo_url', 'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80')
   const [nomeInstituicao] = useKV('nome_instituicao', CONFIG.SCHOOL_NAME)
   const [descricaoInstituicao] = useKV('descricao_instituicao', CONFIG.APP_NAME)
 
   const sizeClasses = {
-    sm: 'h-12 w-12 object-contain',
-    md: 'h-16 w-16 object-contain', 
-    lg: 'h-20 w-20 object-contain'
+    sm: 'h-16 w-16 object-contain',
+    md: 'h-20 w-20 object-contain', 
+    lg: 'h-24 w-24 object-contain'
   }
 
   const textClasses = {
@@ -30,7 +30,7 @@ export function DynamicLogo({ size = 'md', className = '' }: DynamicLogoProps) {
         alt={`Logo ${nomeInstituicao}`}
         className={`${sizeClasses[size]} flex-shrink-0`}
         onError={(e) => {
-          e.currentTarget.src = 'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=CSA'
+          e.currentTarget.src = 'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80'
         }}
       />
       <div className="flex flex-col min-w-0">

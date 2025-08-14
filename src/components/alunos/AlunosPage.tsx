@@ -7,10 +7,10 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Student, Upload, FileSpreadsheet, AlertCircle } from '@phosphor-icons/react'
+import { Plus, Pencil, Trash2, Student, FileSpreadsheet } from '@phosphor-icons/react'
 import { User } from '../../App'
+import { ImportExcelDialog } from './ImportExcelDialog'
 
 interface AlunosPageProps {
   user: User
@@ -34,11 +34,6 @@ export function AlunosPage({ user }: AlunosPageProps) {
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
   const [editingAluno, setEditingAluno] = useState<Aluno | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
-  
-  // Import states
-  const [importPreview, setImportPreview] = useState<string[]>([])
-  const [selectedTurmaImport, setSelectedTurmaImport] = useState('')
-  const [importWarnings, setImportWarnings] = useState<string[]>([])
 
   const [formData, setFormData] = useState({
     nome: '',
@@ -127,62 +122,22 @@ export function AlunosPage({ user }: AlunosPageProps) {
     }
   }
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    const reader = new FileReader()
-    reader.onload = (event) => {
-      const content = event.target?.result as string
-      const lines = content.split('\n').filter(line => line.trim())
-      
-      // Simular leitura da coluna A do Excel
-      const nomes = lines.slice(1).map(line => line.split(',')[0] || line.split('\t')[0] || line).filter(nome => nome.trim())
-      
-      // Verificar duplicatas
-      const warnings: string[] = []
-      const duplicatas = nomes.filter(nome => 
-        alunos.some(aluno => aluno.nome.toLowerCase() === nome.toLowerCase())
-      )
-      
-      if (duplicatas.length > 0) {
-        warnings.push(`${duplicatas.length} aluno(s) já cadastrado(s): ${duplicatas.slice(0, 3).join(', ')}${duplicatas.length > 3 ? '...' : ''}`)
-      }
-      
-      setImportPreview(nomes)
-      setImportWarnings(warnings)
-    }
+  const handleImportFromExcel = (nomes: string[], turmaId: string) => {
+    const turmaSelecionada = turmas.find((t: any) => t.id === turmaId)
     
-    reader.readAsText(file)
-  }
-
-  const handleImportConfirm = () => {
-    if (!selectedTurmaImport) {
-      toast.error('Selecione uma turma para importar os alunos')
-      return
-    }
-    
-    const turmaSelecionada = turmas.find((t: any) => t.id === selectedTurmaImport)
-    const novosAlunos: Aluno[] = importPreview
-      .filter(nome => !alunos.some(aluno => aluno.nome.toLowerCase() === nome.toLowerCase()))
-      .map(nome => ({
-        id: Date.now().toString() + Math.random(),
-        nome: nome.trim(),
-        email: '',
-        turmaId: selectedTurmaImport,
-        turmaNome: turmaSelecionada?.nome || '',
-        dataNascimento: '',
-        responsavel: '',
-        telefoneResponsavel: ''
-      }))
+    const novosAlunos: Aluno[] = nomes.map(nome => ({
+      id: Date.now().toString() + Math.random(),
+      nome: nome.trim(),
+      email: '',
+      turmaId: turmaId,
+      turmaNome: turmaSelecionada?.nome || '',
+      dataNascimento: '',
+      responsavel: '',
+      telefoneResponsavel: ''
+    }))
     
     setAlunos((currentAlunos) => [...currentAlunos, ...novosAlunos])
-    toast.success(`${novosAlunos.length} aluno(s) importado(s) com sucesso!`)
-    
-    setIsImportDialogOpen(false)
-    setImportPreview([])
-    setSelectedTurmaImport('')
-    setImportWarnings([])
+    toast.success(`${novosAlunos.length} aluno(s) importado(s) com sucesso para a turma ${turmaSelecionada?.nome}!`)
   }
 
   const filteredAlunos = alunos.filter((aluno) =>
@@ -200,92 +155,13 @@ export function AlunosPage({ user }: AlunosPageProps) {
         </div>
         
         <div className="flex gap-2">
-          <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <FileSpreadsheet className="mr-2 h-4 w-4" />
-                Importar Excel
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle>Importar Alunos do Excel</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="turma-import">Turma de Destino</Label>
-                  <Select value={selectedTurmaImport} onValueChange={setSelectedTurmaImport}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione uma turma primeiro" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {turmas.map((turma: any) => (
-                        <SelectItem key={turma.id} value={turma.id}>
-                          {turma.nome}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Selecione a turma onde os alunos serão importados
-                  </p>
-                </div>
-                
-                {selectedTurmaImport && (
-                  <div>
-                    <Label htmlFor="file">Arquivo Excel (apenas coluna A)</Label>
-                    <Input
-                      id="file"
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      onChange={handleFileUpload}
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Apenas a coluna A será lida (nomes dos alunos)
-                    </p>
-                  </div>
-                )}
-                
-                {importPreview.length > 0 && (
-                  <>
-                    {importWarnings.length > 0 && (
-                      <Alert>
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertDescription>
-                          {importWarnings.map((warning, index) => (
-                            <div key={index}>{warning}</div>
-                          ))}
-                        </AlertDescription>
-                      </Alert>
-                    )}
-                    
-                    <div className="max-h-32 overflow-y-auto border rounded p-2">
-                      <p className="text-sm font-medium mb-2">Prévia ({importPreview.length} alunos):</p>
-                      {importPreview.slice(0, 10).map((nome, index) => (
-                        <div key={index} className="text-sm text-muted-foreground">
-                          {nome}
-                        </div>
-                      ))}
-                      {importPreview.length > 10 && (
-                        <div className="text-xs text-muted-foreground">
-                          ... e mais {importPreview.length - 10} alunos
-                        </div>
-                      )}
-                    </div>
-                    
-                    <div className="flex justify-end gap-2 pt-4">
-                      <Button variant="outline" onClick={() => setIsImportDialogOpen(false)}>
-                        Cancelar
-                      </Button>
-                      <Button onClick={handleImportConfirm}>
-                        Confirmar Importação
-                      </Button>
-                    </div>
-                  </>
-                )}
-              </div>
-            </DialogContent>
-          </Dialog>
+          <Button 
+            variant="outline"
+            onClick={() => setIsImportDialogOpen(true)}
+          >
+            <FileSpreadsheet className="mr-2 h-4 w-4" />
+            Importar Excel
+          </Button>
           
           <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
             <DialogTrigger asChild>
@@ -431,7 +307,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
                 )}
               </div>
               
-              <div className="flex gap-2">
+              <div className="flex gap-2 mt-4">
                 <Button
                   variant="outline"
                   size="sm"
@@ -470,6 +346,14 @@ export function AlunosPage({ user }: AlunosPageProps) {
           </CardContent>
         </Card>
       )}
+      
+      <ImportExcelDialog
+        isOpen={isImportDialogOpen}
+        onClose={() => setIsImportDialogOpen(false)}
+        turmas={turmas}
+        alunos={alunos}
+        onImport={handleImportFromExcel}
+      />
     </div>
   )
 }

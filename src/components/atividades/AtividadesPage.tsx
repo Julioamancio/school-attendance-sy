@@ -210,7 +210,6 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                     <SelectValue placeholder="Selecione uma turma" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="selecionar" disabled>Selecione uma turma</SelectItem>
                     {turmasDisponiveis.map((turma: any) => (
                       <SelectItem key={turma.id} value={turma.id}>
                         {turma.nome}

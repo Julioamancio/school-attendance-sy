@@ -181,6 +181,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
                     <SelectValue placeholder="Selecione um professor" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="none">Nenhum professor</SelectItem>
                     {professores.map((professor: any) => (
                       <SelectItem key={professor.id} value={professor.id}>
                         {professor.nome}
