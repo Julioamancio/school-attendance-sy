@@ -24,6 +24,7 @@ export interface User {
 
 export type Page = 'dashboard' | 'turmas' | 'professores' | 'alunos' | 'atividades' | 'chamada' | 'resultados' | 'configuracoes'
 
+// CSA Chamada Application - All components created and exports resolved
 function App() {
   const [currentUser, setCurrentUser] = useKV<User | null>('current_user', null)
   const [currentPage, setCurrentPage] = useState<Page>('dashboard')
