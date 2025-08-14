@@ -36,7 +36,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
     nome: '',
     ano: '',
     periodo: 'Manhã' as const,
-    professorId: 'none'
+    professorId: 'nenhum'
   })
 
   if (user.role !== 'ADM') {
@@ -52,7 +52,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
       nome: '',
       ano: '',
       periodo: 'Manhã',
-      professorId: 'none'
+      professorId: 'nenhum'
     })
     setEditingTurma(null)
   }
@@ -69,7 +69,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
             ? {
                 ...turma,
                 ...formData,
-                professorId: formData.professorId === 'none' ? undefined : formData.professorId,
+                professorId: formData.professorId === 'nenhum' ? undefined : formData.professorId,
                 professorNome: professorSelecionado?.nome || ''
               }
             : turma
@@ -80,7 +80,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
       const novaTurma: Turma = {
         id: Date.now().toString(),
         ...formData,
-        professorId: formData.professorId === 'none' ? undefined : formData.professorId,
+        professorId: formData.professorId === 'nenhum' ? undefined : formData.professorId,
         professorNome: professorSelecionado?.nome || '',
         totalAlunos: 0
       }
@@ -99,7 +99,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
       nome: turma.nome,
       ano: turma.ano,
       periodo: turma.periodo,
-      professorId: turma.professorId || 'none'
+      professorId: turma.professorId || 'nenhum'
     })
     setIsDialogOpen(true)
   }
@@ -181,7 +181,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
                     <SelectValue placeholder="Selecione um professor" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Nenhum professor</SelectItem>
+                    <SelectItem value="nenhum">Nenhum professor</SelectItem>
                     {professores.map((professor: any) => (
                       <SelectItem key={professor.id} value={professor.id}>
                         {professor.nome}

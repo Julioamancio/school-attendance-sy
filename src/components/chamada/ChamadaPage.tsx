@@ -27,7 +27,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [alunos] = useKV('alunos', [])
   const [registros, setRegistros] = useKV<RegistroPresenca[]>('chamadas', [])
   
-  const [atividadeSelecionada, setAtividadeSelecionada] = useState('')
+  const [atividadeSelecionada, setAtividadeSelecionada] = useState('selecionar')
   const [presencas, setPresencas] = useState<Record<string, boolean>>({})
   const [salvando, setSalvando] = useState(false)
 
@@ -39,7 +39,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   }
 
   const getAlunosDaTurma = () => {
-    if (!atividadeSelecionada) return []
+    if (!atividadeSelecionada || atividadeSelecionada === 'selecionar') return []
     
     const atividade = atividades.find((a: any) => a.id === atividadeSelecionada)
     if (!atividade) return []
@@ -77,7 +77,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   }
 
   const handleSalvarChamada = async () => {
-    if (!atividadeSelecionada) {
+    if (!atividadeSelecionada || atividadeSelecionada === 'selecionar') {
       toast.error('Selecione uma atividade')
       return
     }
@@ -169,6 +169,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               <SelectValue placeholder="Selecione uma atividade para lançar a chamada" />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="selecionar" disabled>Selecione uma atividade</SelectItem>
               {atividadesDisponiveis.map((atividade: any) => (
                 <SelectItem key={atividade.id} value={atividade.id}>
                   <div className="flex items-center gap-2">

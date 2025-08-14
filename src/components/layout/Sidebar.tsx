@@ -91,14 +91,14 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-card border-r">
       {/* Header */}
-      <div className="flex items-center justify-between p-2 border-b min-h-[56px]">
-        <div className="flex-1 min-w-0 mr-2">
+      <div className="flex items-center justify-between p-4 border-b min-h-[72px]">
+        <div className="flex-1 min-w-0 mr-3">
           <Logo size="sm" />
         </div>
         <Button
           variant="ghost"
           size="sm"
-          className="lg:hidden flex-shrink-0"
+          className="lg:hidden flex-shrink-0 p-2"
           onClick={onToggle}
         >
           <X size={16} />
@@ -108,14 +108,14 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
       {/* User Info */}
       <div className="p-4 border-b">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full bg-primary flex items-center justify-center">
-            <span className="text-xs font-medium text-primary-foreground">
+          <div className="h-10 w-10 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
+            <span className="text-sm font-medium text-primary-foreground">
               {user.name.charAt(0).toUpperCase()}
             </span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-foreground truncate">{user.name}</p>
-            <div className="flex items-center gap-2">
+            <p className="text-sm font-medium text-foreground truncate leading-tight">{user.name}</p>
+            <div className="flex items-center gap-2 mt-1">
               <Badge variant={user.role === 'ADM' ? 'default' : 'secondary'} className="text-xs">
                 {user.role}
               </Badge>
@@ -125,12 +125,12 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-4 space-y-1">
+      <nav className="flex-1 p-4 space-y-2">
         {filteredNavItems.map((item) => (
           <Button
             key={item.id}
             variant={currentPage === item.id ? 'default' : 'ghost'}
-            className="w-full justify-start gap-3"
+            className="w-full justify-start gap-3 h-10"
             onClick={() => {
               onPageChange(item.id)
               if (window.innerWidth < 1024) {
@@ -148,7 +148,7 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
       <div className="p-4 border-t">
         <Button
           variant="ghost"
-          className="w-full justify-start gap-3 text-destructive hover:text-destructive hover:bg-destructive/10"
+          className="w-full justify-start gap-3 text-destructive hover:text-destructive hover:bg-destructive/10 h-10"
           onClick={onLogout}
         >
           <SignOut size={20} />

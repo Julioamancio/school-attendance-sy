@@ -42,7 +42,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
   const [formData, setFormData] = useState({
     nome: '',
     descricao: '',
-    turmaId: '',
+    turmaId: 'selecionar',
     tipo: 'Prova' as const,
     data: '',
     aulasNecessarias: 1,
@@ -54,7 +54,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
     setFormData({
       nome: '',
       descricao: '',
-      turmaId: '',
+      turmaId: 'selecionar',
       tipo: 'Prova',
       data: '',
       aulasNecessarias: 1,
@@ -66,6 +66,11 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    
+    if (formData.turmaId === 'selecionar') {
+      toast.error('Por favor, selecione uma turma')
+      return
+    }
     
     const turmaSelecionada = turmas.find((t: any) => t.id === formData.turmaId)
     const professor = user.role === 'ADM' 
@@ -205,6 +210,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                     <SelectValue placeholder="Selecione uma turma" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="selecionar" disabled>Selecione uma turma</SelectItem>
                     {turmasDisponiveis.map((turma: any) => (
                       <SelectItem key={turma.id} value={turma.id}>
                         {turma.nome}

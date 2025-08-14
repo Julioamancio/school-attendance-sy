@@ -37,13 +37,13 @@ export function AlunosPage({ user }: AlunosPageProps) {
   
   // Import states
   const [importPreview, setImportPreview] = useState<string[]>([])
-  const [selectedTurmaImport, setSelectedTurmaImport] = useState('')
+  const [selectedTurmaImport, setSelectedTurmaImport] = useState('selecionar')
   const [importWarnings, setImportWarnings] = useState<string[]>([])
 
   const [formData, setFormData] = useState({
     nome: '',
     email: '',
-    turmaId: '',
+    turmaId: 'selecionar',
     dataNascimento: '',
     responsavel: '',
     telefoneResponsavel: ''
@@ -61,7 +61,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
     setFormData({
       nome: '',
       email: '',
-      turmaId: '',
+      turmaId: 'selecionar',
       dataNascimento: '',
       responsavel: '',
       telefoneResponsavel: ''
@@ -71,6 +71,11 @@ export function AlunosPage({ user }: AlunosPageProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    
+    if (formData.turmaId === 'selecionar') {
+      toast.error('Por favor, selecione uma turma')
+      return
+    }
     
     const turmaSelecionada = turmas.find((t: any) => t.id === formData.turmaId)
     
@@ -152,7 +157,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
   }
 
   const handleImportConfirm = () => {
-    if (!selectedTurmaImport) {
+    if (!selectedTurmaImport || selectedTurmaImport === 'selecionar') {
       toast.error('Selecione uma turma para importar os alunos')
       return
     }
@@ -176,7 +181,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
     
     setIsImportDialogOpen(false)
     setImportPreview([])
-    setSelectedTurmaImport('')
+    setSelectedTurmaImport('selecionar')
     setImportWarnings([])
   }
 
@@ -229,6 +234,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
                           <SelectValue placeholder="Selecione uma turma" />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="selecionar" disabled>Selecione uma turma</SelectItem>
                           {turmas.map((turma: any) => (
                             <SelectItem key={turma.id} value={turma.id}>
                               {turma.nome}
@@ -320,6 +326,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
                       <SelectValue placeholder="Selecione uma turma" />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="selecionar" disabled>Selecione uma turma</SelectItem>
                       {turmas.map((turma: any) => (
                         <SelectItem key={turma.id} value={turma.id}>
                           {turma.nome}

@@ -1,5 +1,5 @@
 // Configurações do sistema CSA Chamada
-import logoUrl from '@/assets/images/csa-logo.svg'
+import logoUrl from '@/assets/images/logo-default.svg'
 
 export const CONFIG = {
   APP_NAME: 'CSA Chamada',
