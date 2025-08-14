@@ -6,17 +6,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
-import { Gear, Image, Palette, Info, Save, Upload, FileImage } from '@phosphor-icons/react'
+import { Gear, Image, Palette, Info, Save, Upload } from '@phosphor-icons/react'
 import { User } from '../../App'
+import CONFIG from '@/config/constants'
 
 interface ConfiguracoesPageProps {
   user: User
 }
 
 export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
-  const [logoUrl, setLogoUrl] = useKV('logo_url', 'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80')
-  const [nomeInstituicao, setNomeInstituicao] = useKV('nome_instituicao', 'CSA Chamada')
-  const [descricaoInstituicao, setDescricaoInstituicao] = useKV('descricao_instituicao', 'Sistema de Presença Escolar')
+  const [logoUrl, setLogoUrl] = useKV('logo_url', CONFIG.LOGO_URL)
+  const [nomeInstituicao, setNomeInstituicao] = useKV('nome_instituicao', CONFIG.SCHOOL_NAME)
+  const [descricaoInstituicao, setDescricaoInstituicao] = useKV('descricao_instituicao', CONFIG.APP_NAME)
   const [emailContato, setEmailContato] = useKV('email_contato', 'contato@csa.edu.br')
   const [telefoneContato, setTelefoneContato] = useKV('telefone_contato', '(11) 99999-9999')
   const [enderecoInstituicao, setEnderecoInstituicao] = useKV('endereco_instituicao', '')
@@ -70,12 +71,6 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
     }
   }
 
-  const handleResetLogo = () => {
-    const defaultLogo = 'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80'
-    setTempLogoUrl(defaultLogo)
-    toast.info('Logo redefinida para o padrão')
-  }
-
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
@@ -113,12 +108,7 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
     }
   }
 
-  const logosExemplo = [
-    'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
-    'https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
-    'https://images.unsplash.com/photo-1571260899304-425eee4c7efc?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
-    'https://images.unsplash.com/photo-1560472354-b33ff0c44a43?w=80&h=80&fit=crop&crop=center&auto=format&q=80'
-  ]
+  const hasLogo = tempLogoUrl && tempLogoUrl.trim() !== ''
 
   return (
     <div className="space-y-6">
@@ -190,41 +180,28 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
               </p>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div>
-                <p className="text-sm font-medium mb-2">Prévia atual:</p>
-                <img 
-                  src={tempLogoUrl} 
-                  alt="Prévia da logo" 
-                  className="h-20 w-20 object-contain rounded-lg border bg-muted"
-                  onError={(e) => {
-                    e.currentTarget.src = 'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=ERRO'
-                  }}
-                />
+            {hasLogo && (
+              <div className="flex items-center gap-4">
+                <div>
+                  <p className="text-sm font-medium mb-2">Prévia atual:</p>
+                  <img 
+                    src={tempLogoUrl} 
+                    alt="Prévia da logo" 
+                    className="h-20 w-20 object-contain rounded-lg border bg-muted"
+                    onError={(e) => {
+                      e.currentTarget.src = 'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=ERRO'
+                    }}
+                  />
+                </div>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setTempLogoUrl('')}
+                >
+                  Remover Logo
+                </Button>
               </div>
-              <Button variant="outline" size="sm" onClick={handleResetLogo}>
-                Usar Logo Padrão
-              </Button>
-            </div>
-
-            <div>
-              <p className="text-sm font-medium mb-2">Exemplos de logos:</p>
-              <div className="flex gap-2">
-                {logosExemplo.map((logoUrl, index) => (
-                  <button
-                    key={index}
-                    onClick={() => setTempLogoUrl(logoUrl)}
-                    className="h-12 w-12 rounded border hover:border-primary transition-colors"
-                  >
-                    <img 
-                      src={logoUrl} 
-                      alt={`Exemplo ${index + 1}`}
-                      className="h-full w-full object-contain rounded"
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
 
             <div>
               <Label htmlFor="nome-instituicao">Nome da Instituição</Label>
@@ -232,7 +209,7 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
                 id="nome-instituicao"
                 value={tempNome}
                 onChange={(e) => setTempNome(e.target.value)}
-                placeholder="Ex: CSA Chamada"
+                placeholder="Ex: Colégio Santo Antônio"
               />
             </div>
 
@@ -242,7 +219,7 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
                 id="descricao-instituicao"
                 value={tempDescricao}
                 onChange={(e) => setTempDescricao(e.target.value)}
-                placeholder="Ex: Sistema de Presença Escolar"
+                placeholder="Ex: CSA Chamada"
               />
             </div>
           </CardContent>
@@ -345,21 +322,25 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="p-4 bg-card border rounded-lg">
-            <div className="flex items-center gap-3">
-              <div>
+          <div className="p-6 bg-card border rounded-lg">
+            <div className="flex items-center gap-4">
+              {hasLogo && (
                 <img 
                   src={tempLogoUrl} 
                   alt="Logo" 
-                  className="h-12 w-12 object-contain rounded-lg"
+                  className="h-16 w-16 object-contain rounded-lg flex-shrink-0"
                   onError={(e) => {
-                    e.currentTarget.src = 'https://via.placeholder.com/48x48/4F46E5/FFFFFF?text=ERRO'
+                    e.currentTarget.style.display = 'none'
                   }}
                 />
-                <div>
-                  <h1 className="text-lg font-bold">{tempNome}</h1>
-                  <p className="text-xs text-muted-foreground">{tempDescricao}</p>
-                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <h1 className="text-lg font-semibold text-primary truncate leading-tight">
+                  {tempNome || 'Nome da Instituição'}
+                </h1>
+                <p className="text-sm text-muted-foreground truncate leading-tight">
+                  {tempDescricao || 'Descrição do Sistema'}
+                </p>
               </div>
             </div>
           </div>

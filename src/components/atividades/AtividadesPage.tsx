@@ -22,13 +22,15 @@ interface Atividade {
   descricao: string
   turmaId: string
   turmaNome: string
-  tipo: 'Prova' | 'Trabalho' | 'Seminário' | 'Exercício' | 'Projeto'
-  data: string
+  tipo: 'Comum' | 'Participação'
+  etapa: '1' | '2' | '3'
+  diaSemana: 'Segunda' | 'Terça' | 'Quarta' | 'Quinta' | 'Sexta'
+  dataInicio: string
+  dataFim: string
   professorId: string
   professorNome: string
-  aulasNecessarias: number
-  aulasPrevistas: number
   pontosMaximos: number
+  quantidadeAulas: number
 }
 
 export function AtividadesPage({ user }: AtividadesPageProps) {
@@ -43,22 +45,46 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
     nome: '',
     descricao: '',
     turmaId: '',
-    tipo: 'Prova' as const,
-    data: '',
-    aulasNecessarias: 1,
-    aulasPrevistas: 4,
+    tipo: 'Comum' as const,
+    etapa: '1' as const,
+    diaSemana: 'Segunda' as const,
+    dataInicio: '',
+    dataFim: '',
     pontosMaximos: 10
   })
+
+  // Função para calcular a quantidade de aulas entre duas datas em um dia da semana específico
+  const calcularQuantidadeAulas = (dataInicio: string, dataFim: string, diaSemana: string) => {
+    if (!dataInicio || !dataFim) return 0
+
+    const inicio = new Date(dataInicio)
+    const fim = new Date(dataFim)
+    const diasSemana = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
+    const diaIndex = diasSemana.indexOf(diaSemana)
+
+    let count = 0
+    const current = new Date(inicio)
+
+    while (current <= fim) {
+      if (current.getDay() === diaIndex) {
+        count++
+      }
+      current.setDate(current.getDate() + 1)
+    }
+
+    return count
+  }
 
   const resetForm = () => {
     setFormData({
       nome: '',
       descricao: '',
       turmaId: '',
-      tipo: 'Prova',
-      data: '',
-      aulasNecessarias: 1,
-      aulasPrevistas: 4,
+      tipo: 'Comum',
+      etapa: '1',
+      diaSemana: 'Segunda',
+      dataInicio: '',
+      dataFim: '',
       pontosMaximos: 10
     })
     setEditingAtividade(null)
@@ -71,11 +97,23 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
       toast.error('Por favor, selecione uma turma')
       return
     }
+
+    if (!formData.dataInicio || !formData.dataFim) {
+      toast.error('Por favor, informe as datas de início e fim')
+      return
+    }
+
+    if (new Date(formData.dataInicio) > new Date(formData.dataFim)) {
+      toast.error('A data de início deve ser anterior à data de fim')
+      return
+    }
     
     const turmaSelecionada = turmas.find((t: any) => t.id === formData.turmaId)
     const professor = user.role === 'ADM' 
       ? professores.find((p: any) => p.id === turmaSelecionada?.professorId)
       : { id: user.id, nome: user.name }
+
+    const quantidadeAulas = calcularQuantidadeAulas(formData.dataInicio, formData.dataFim, formData.diaSemana)
     
     if (editingAtividade) {
       setAtividades((currentAtividades) =>
@@ -86,7 +124,8 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                 ...formData,
                 turmaNome: turmaSelecionada?.nome || '',
                 professorId: professor?.id || user.id,
-                professorNome: professor?.nome || user.name
+                professorNome: professor?.nome || user.name,
+                quantidadeAulas
               }
             : atividade
         )
@@ -98,7 +137,8 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
         ...formData,
         turmaNome: turmaSelecionada?.nome || '',
         professorId: professor?.id || user.id,
-        professorNome: professor?.nome || user.name
+        professorNome: professor?.nome || user.name,
+        quantidadeAulas
       }
       
       setAtividades((currentAtividades) => [...currentAtividades, novaAtividade])
@@ -116,9 +156,10 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
       descricao: atividade.descricao,
       turmaId: atividade.turmaId,
       tipo: atividade.tipo,
-      data: atividade.data,
-      aulasNecessarias: atividade.aulasNecessarias,
-      aulasPrevistas: atividade.aulasPrevistas,
+      etapa: atividade.etapa,
+      diaSemana: atividade.diaSemana,
+      dataInicio: atividade.dataInicio,
+      dataFim: atividade.dataFim,
       pontosMaximos: atividade.pontosMaximos
     })
     setIsDialogOpen(true)
@@ -226,51 +267,81 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                     <SelectValue placeholder="Selecione o tipo" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Prova">Prova</SelectItem>
-                    <SelectItem value="Trabalho">Trabalho</SelectItem>
-                    <SelectItem value="Seminário">Seminário</SelectItem>
-                    <SelectItem value="Exercício">Exercício</SelectItem>
-                    <SelectItem value="Projeto">Projeto</SelectItem>
+                    <SelectItem value="Comum">Atividade Comum</SelectItem>
+                    <SelectItem value="Participação">Atividade de Participação</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {formData.tipo === 'Comum' 
+                    ? 'Pontuação dada manualmente pelo professor' 
+                    : 'Pontuação baseada na presença em aula'
+                  }
+                </p>
+              </div>
+              
+              <div>
+                <Label htmlFor="etapa">Etapa</Label>
+                <Select value={formData.etapa} onValueChange={(value: any) => setFormData({ ...formData, etapa: value })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione a etapa" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1ª Etapa</SelectItem>
+                    <SelectItem value="2">2ª Etapa</SelectItem>
+                    <SelectItem value="3">3ª Etapa</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label htmlFor="diaSemana">Dia da Semana</Label>
+                <Select value={formData.diaSemana} onValueChange={(value: any) => setFormData({ ...formData, diaSemana: value })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o dia" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Segunda">Segunda-feira</SelectItem>
+                    <SelectItem value="Terça">Terça-feira</SelectItem>
+                    <SelectItem value="Quarta">Quarta-feira</SelectItem>
+                    <SelectItem value="Quinta">Quinta-feira</SelectItem>
+                    <SelectItem value="Sexta">Sexta-feira</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               
-              <div>
-                <Label htmlFor="data">Data da Atividade</Label>
-                <Input
-                  id="data"
-                  type="date"
-                  value={formData.data}
-                  onChange={(e) => setFormData({ ...formData, data: e.target.value })}
-                  required
-                />
-              </div>
-              
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="aulasNecessarias">Aulas Necessárias</Label>
+                  <Label htmlFor="dataInicio">Data de Início</Label>
                   <Input
-                    id="aulasNecessarias"
-                    type="number"
-                    min={1}
-                    value={formData.aulasNecessarias}
-                    onChange={(e) => setFormData({ ...formData, aulasNecessarias: parseInt(e.target.value) })}
+                    id="dataInicio"
+                    type="date"
+                    value={formData.dataInicio}
+                    onChange={(e) => setFormData({ ...formData, dataInicio: e.target.value })}
                     required
                   />
                 </div>
-                
                 <div>
-                  <Label htmlFor="aulasPrevistas">Aulas Previstas</Label>
+                  <Label htmlFor="dataFim">Data de Fim</Label>
                   <Input
-                    id="aulasPrevistas"
-                    type="number"
-                    min={1}
-                    value={formData.aulasPrevistas}
-                    onChange={(e) => setFormData({ ...formData, aulasPrevistas: parseInt(e.target.value) })}
+                    id="dataFim"
+                    type="date"
+                    value={formData.dataFim}
+                    onChange={(e) => setFormData({ ...formData, dataFim: e.target.value })}
                     required
                   />
                 </div>
               </div>
+
+              {formData.dataInicio && formData.dataFim && formData.diaSemana && (
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm font-medium">
+                    Quantidade de aulas calculada: {calcularQuantidadeAulas(formData.dataInicio, formData.dataFim, formData.diaSemana)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Baseado no período de {new Date(formData.dataInicio).toLocaleDateString()} até {new Date(formData.dataFim).toLocaleDateString()} nas {formData.diaSemana}s
+                  </p>
+                </div>
+              )}
               
               <div>
                 <Label htmlFor="pontosMaximos">Pontos Máximos</Label>
@@ -278,8 +349,22 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                   id="pontosMaximos"
                   type="number"
                   min={1}
-                  max={10}
+                  step="0.1"
                   value={formData.pontosMaximos}
+                  onChange={(e) => setFormData({ ...formData, pontosMaximos: parseFloat(e.target.value) })}
+                  required
+                />
+              </div>
+              
+              <div className="flex justify-end gap-2 pt-4">
+                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button type="submit">
+                  {editingAtividade ? 'Atualizar' : 'Criar'} Atividade
+                </Button>
+              </div>
+            </form>
                   onChange={(e) => setFormData({ ...formData, pontosMaximos: parseInt(e.target.value) })}
                   required
                 />

@@ -91,7 +91,7 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-card border-r">
       {/* Header */}
-      <div className="flex items-center justify-between p-6 border-b min-h-[100px]">
+      <div className="flex items-center justify-between p-6 border-b min-h-[120px]">
         <div className="flex-1 min-w-0 mr-3">
           <DynamicLogo size="md" />
         </div>
@@ -115,7 +115,7 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-foreground truncate leading-tight">{user.name}</p>
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex items-center gap-2 mt-1.5">
               <Badge variant={user.role === 'ADM' ? 'default' : 'secondary'} className="text-xs">
                 {user.role}
               </Badge>

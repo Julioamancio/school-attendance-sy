@@ -28,6 +28,7 @@ interface Turma {
 export function TurmasPage({ user }: TurmasPageProps) {
   const [turmas, setTurmas] = useKV<Turma[]>('turmas', [])
   const [professores] = useKV('professores', [])
+  const [alunos] = useKV('alunos', [])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingTurma, setEditingTurma] = useState<Turma | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -38,6 +39,17 @@ export function TurmasPage({ user }: TurmasPageProps) {
     periodo: 'Manhã' as const,
     professorId: ''
   })
+
+  // Função para calcular o número de alunos por turma
+  const getAlunosPorTurma = (turmaId: string) => {
+    return alunos.filter((aluno: any) => aluno.turmaId === turmaId).length
+  }
+
+  // Atualizar as turmas com o contador de alunos dinâmico
+  const turmasComContador = turmas.map(turma => ({
+    ...turma,
+    totalAlunos: getAlunosPorTurma(turma.id)
+  }))
 
   if (user.role !== 'ADM') {
     return (
@@ -111,7 +123,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
     }
   }
 
-  const filteredTurmas = turmas.filter((turma) =>
+  const filteredTurmas = turmasComContador.filter((turma) =>
     turma.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
     turma.ano.toLowerCase().includes(searchTerm.toLowerCase())
   )
