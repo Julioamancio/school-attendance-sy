@@ -10,7 +10,7 @@ import {
   TrendingUp
 } from '@phosphor-icons/react'
 import { User } from '../../App'
-import { Logo } from '../common/Logo'
+import { DynamicLogo } from '../common/DynamicLogo'
 
 interface DashboardProps {
   user: User
@@ -74,7 +74,7 @@ export function Dashboard({ user }: DashboardProps) {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <Logo size="md" />
+        <DynamicLogo size="md" />
         <div>
           <h1 className="text-3xl font-bold text-foreground">
             Bem-vindo ao Sistema

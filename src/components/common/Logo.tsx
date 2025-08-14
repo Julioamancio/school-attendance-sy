@@ -7,9 +7,9 @@ interface LogoProps {
 
 export function Logo({ size = 'md', className = '' }: LogoProps) {
   const sizeClasses = {
-    sm: 'h-8 w-8 object-contain',
-    md: 'h-10 w-10 object-contain', 
-    lg: 'h-16 w-16 object-contain'
+    sm: 'h-12 w-12 object-contain',
+    md: 'h-16 w-16 object-contain', 
+    lg: 'h-20 w-20 object-contain'
   }
 
   const textClasses = {

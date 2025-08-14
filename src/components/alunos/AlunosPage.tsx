@@ -37,13 +37,13 @@ export function AlunosPage({ user }: AlunosPageProps) {
   
   // Import states
   const [importPreview, setImportPreview] = useState<string[]>([])
-  const [selectedTurmaImport, setSelectedTurmaImport] = useState('selecionar')
+  const [selectedTurmaImport, setSelectedTurmaImport] = useState('')
   const [importWarnings, setImportWarnings] = useState<string[]>([])
 
   const [formData, setFormData] = useState({
     nome: '',
     email: '',
-    turmaId: 'selecionar',
+    turmaId: '',
     dataNascimento: '',
     responsavel: '',
     telefoneResponsavel: ''
@@ -61,7 +61,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
     setFormData({
       nome: '',
       email: '',
-      turmaId: 'selecionar',
+      turmaId: '',
       dataNascimento: '',
       responsavel: '',
       telefoneResponsavel: ''
@@ -72,7 +72,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     
-    if (formData.turmaId === 'selecionar') {
+    if (!formData.turmaId) {
       toast.error('Por favor, selecione uma turma')
       return
     }
@@ -157,7 +157,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
   }
 
   const handleImportConfirm = () => {
-    if (!selectedTurmaImport || selectedTurmaImport === 'selecionar') {
+    if (!selectedTurmaImport) {
       toast.error('Selecione uma turma para importar os alunos')
       return
     }
@@ -181,7 +181,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
     
     setIsImportDialogOpen(false)
     setImportPreview([])
-    setSelectedTurmaImport('selecionar')
+    setSelectedTurmaImport('')
     setImportWarnings([])
   }
 
@@ -213,37 +213,41 @@ export function AlunosPage({ user }: AlunosPageProps) {
               </DialogHeader>
               <div className="space-y-4">
                 <div>
-                  <Label htmlFor="file">Arquivo Excel (apenas coluna A)</Label>
-                  <Input
-                    id="file"
-                    type="file"
-                    accept=".xlsx,.xls,.csv"
-                    onChange={handleFileUpload}
-                  />
+                  <Label htmlFor="turma-import">Turma de Destino</Label>
+                  <Select value={selectedTurmaImport} onValueChange={setSelectedTurmaImport}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione uma turma primeiro" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {turmas.map((turma: any) => (
+                        <SelectItem key={turma.id} value={turma.id}>
+                          {turma.nome}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Apenas a coluna A será lida (nomes dos alunos)
+                    Selecione a turma onde os alunos serão importados
                   </p>
                 </div>
                 
+                {selectedTurmaImport && (
+                  <div>
+                    <Label htmlFor="file">Arquivo Excel (apenas coluna A)</Label>
+                    <Input
+                      id="file"
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      onChange={handleFileUpload}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Apenas a coluna A será lida (nomes dos alunos)
+                    </p>
+                  </div>
+                )}
+                
                 {importPreview.length > 0 && (
                   <>
-                    <div>
-                      <Label htmlFor="turma">Turma de Destino</Label>
-                      <Select value={selectedTurmaImport} onValueChange={setSelectedTurmaImport}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Selecione uma turma" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="selecionar" disabled>Selecione uma turma</SelectItem>
-                          {turmas.map((turma: any) => (
-                            <SelectItem key={turma.id} value={turma.id}>
-                              {turma.nome}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    
                     {importWarnings.length > 0 && (
                       <Alert>
                         <AlertCircle className="h-4 w-4" />
@@ -269,7 +273,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
                       )}
                     </div>
                     
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end gap-2 pt-4">
                       <Button variant="outline" onClick={() => setIsImportDialogOpen(false)}>
                         Cancelar
                       </Button>
@@ -326,7 +330,6 @@ export function AlunosPage({ user }: AlunosPageProps) {
                       <SelectValue placeholder="Selecione uma turma" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="selecionar" disabled>Selecione uma turma</SelectItem>
                       {turmas.map((turma: any) => (
                         <SelectItem key={turma.id} value={turma.id}>
                           {turma.nome}
@@ -366,7 +369,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
                   />
                 </div>
                 
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-2 pt-4">
                   <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                     Cancelar
                   </Button>

@@ -36,7 +36,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
     nome: '',
     ano: '',
     periodo: 'Manhã' as const,
-    professorId: 'nenhum'
+    professorId: ''
   })
 
   if (user.role !== 'ADM') {
@@ -52,7 +52,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
       nome: '',
       ano: '',
       periodo: 'Manhã',
-      professorId: 'nenhum'
+      professorId: ''
     })
     setEditingTurma(null)
   }
@@ -69,7 +69,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
             ? {
                 ...turma,
                 ...formData,
-                professorId: formData.professorId === 'nenhum' ? undefined : formData.professorId,
+                professorId: formData.professorId || undefined,
                 professorNome: professorSelecionado?.nome || ''
               }
             : turma
@@ -80,7 +80,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
       const novaTurma: Turma = {
         id: Date.now().toString(),
         ...formData,
-        professorId: formData.professorId === 'nenhum' ? undefined : formData.professorId,
+        professorId: formData.professorId || undefined,
         professorNome: professorSelecionado?.nome || '',
         totalAlunos: 0
       }
@@ -99,7 +99,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
       nome: turma.nome,
       ano: turma.ano,
       periodo: turma.periodo,
-      professorId: turma.professorId || 'nenhum'
+      professorId: turma.professorId || ''
     })
     setIsDialogOpen(true)
   }
@@ -181,7 +181,6 @@ export function TurmasPage({ user }: TurmasPageProps) {
                     <SelectValue placeholder="Selecione um professor" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="nenhum">Nenhum professor</SelectItem>
                     {professores.map((professor: any) => (
                       <SelectItem key={professor.id} value={professor.id}>
                         {professor.nome}
@@ -191,7 +190,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
                 </Select>
               </div>
               
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-4">
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                   Cancelar
                 </Button>

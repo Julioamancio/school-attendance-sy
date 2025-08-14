@@ -14,7 +14,7 @@ import {
   X
 } from '@phosphor-icons/react'
 import { User, Page } from '../../App'
-import { Logo } from '../common/Logo'
+import { DynamicLogo } from '../common/DynamicLogo'
 
 interface SidebarProps {
   user: User
@@ -91,9 +91,9 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-card border-r">
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b min-h-[72px]">
+      <div className="flex items-center justify-between p-4 border-b min-h-[80px]">
         <div className="flex-1 min-w-0 mr-3">
-          <Logo size="sm" />
+          <DynamicLogo size="sm" />
         </div>
         <Button
           variant="ghost"

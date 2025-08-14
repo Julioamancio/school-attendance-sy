@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { User } from '../../App'
-import { Logo } from '../common/Logo'
+import { DynamicLogo } from '../common/DynamicLogo'
 
 interface LoginPageProps {
   onLogin: (user: User) => void
@@ -56,7 +56,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       <Card className="w-full max-w-md">
         <CardHeader className="text-center space-y-4">
           <div className="flex justify-center">
-            <Logo size="md" />
+            <DynamicLogo size="md" />
           </div>
           <CardTitle className="text-2xl font-bold text-foreground">
             Sistema de Presença Escolar
