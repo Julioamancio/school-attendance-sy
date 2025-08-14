@@ -32,7 +32,7 @@ export function ResultadosPage({ user }: ResultadosPageProps) {
   const [registros] = useKV('chamadas', [])
   
   const [turmaSelecionada, setTurmaSelecionada] = useState('')
-  const [atividadeSelecionada, setAtividadeSelecionada] = useState('')
+  const [atividadeSelecionada, setAtividadeSelecionada] = useState('all')
 
   const getTurmasDisponiveis = () => {
     if (user.role === 'ADM') {
@@ -131,7 +131,7 @@ export function ResultadosPage({ user }: ResultadosPageProps) {
   }
 
   const getResultadoPorAtividade = () => {
-    if (!atividadeSelecionada) return null
+    if (!atividadeSelecionada || atividadeSelecionada === 'all') return null
     
     const atividade = atividades.find((a: any) => a.id === atividadeSelecionada)
     if (!atividade) return null
@@ -213,7 +213,7 @@ export function ResultadosPage({ user }: ResultadosPageProps) {
                 <SelectValue placeholder="Selecione uma atividade" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">Todas as atividades</SelectItem>
+                <SelectItem value="all">Todas as atividades</SelectItem>
                 {atividadesDaTurma.map((atividade: any) => (
                   <SelectItem key={atividade.id} value={atividade.id}>
                     {atividade.nome} - {atividade.tipo}
@@ -331,7 +331,7 @@ export function ResultadosPage({ user }: ResultadosPageProps) {
           )}
 
           {/* Ranking Geral de Alunos */}
-          {!atividadeSelecionada && resultados.length > 0 && (
+          {atividadeSelecionada === 'all' && resultados.length > 0 && (
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">

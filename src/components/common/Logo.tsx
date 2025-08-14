@@ -12,6 +12,12 @@ export function Logo({ size = 'md', className = '' }: LogoProps) {
     lg: 'h-12 w-12 object-contain'
   }
 
+  const textClasses = {
+    sm: 'text-xs',
+    md: 'text-sm',
+    lg: 'text-base'
+  }
+
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <img 
@@ -20,8 +26,14 @@ export function Logo({ size = 'md', className = '' }: LogoProps) {
         className={`${sizeClasses[size]} flex-shrink-0`}
       />
       <div className="flex flex-col min-w-0">
-        <span className="text-sm font-semibold text-primary truncate">{CONFIG.SCHOOL_NAME}</span>
-        <span className="text-xs text-muted-foreground truncate">{CONFIG.APP_NAME}</span>
+        {size !== 'sm' && (
+          <span className={`${textClasses[size]} font-semibold text-primary truncate`}>
+            {CONFIG.SCHOOL_NAME}
+          </span>
+        )}
+        <span className={`${size === 'sm' ? 'text-xs' : 'text-xs'} ${size === 'sm' ? 'font-semibold text-primary' : 'text-muted-foreground'} truncate`}>
+          {CONFIG.APP_NAME}
+        </span>
       </div>
     </div>
   )
