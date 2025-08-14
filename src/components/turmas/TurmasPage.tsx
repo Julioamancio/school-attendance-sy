@@ -176,7 +176,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
               
               <div>
                 <Label htmlFor="professor">Professor Responsável</Label>
-                <Select value={formData.professorId} onValueChange={(value) => setFormData({ ...formData, professorId: value })}>
+                <Select value={formData.professorId || "none"} onValueChange={(value) => setFormData({ ...formData, professorId: value === "none" ? "" : value })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Selecione um professor" />
                   </SelectTrigger>

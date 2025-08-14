@@ -27,7 +27,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [alunos] = useKV('alunos', [])
   const [registros, setRegistros] = useKV<RegistroPresenca[]>('chamadas', [])
   
-  const [atividadeSelecionada, setAtividadeSelecionada] = useState('selecionar')
+  const [atividadeSelecionada, setAtividadeSelecionada] = useState('')
   const [presencas, setPresencas] = useState<Record<string, boolean>>({})
   const [salvando, setSalvando] = useState(false)
 
@@ -39,7 +39,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   }
 
   const getAlunosDaTurma = () => {
-    if (!atividadeSelecionada || atividadeSelecionada === 'selecionar') return []
+    if (!atividadeSelecionada) return []
     
     const atividade = atividades.find((a: any) => a.id === atividadeSelecionada)
     if (!atividade) return []
@@ -77,7 +77,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   }
 
   const handleSalvarChamada = async () => {
-    if (!atividadeSelecionada || atividadeSelecionada === 'selecionar') {
+    if (!atividadeSelecionada) {
       toast.error('Selecione uma atividade')
       return
     }

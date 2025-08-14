@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
-import { Gear, Image, Palette, Info, Save } from '@phosphor-icons/react'
+import { Gear, Image, Palette, Info, Save, Upload, FileImage } from '@phosphor-icons/react'
 import { User } from '../../App'
 
 interface ConfiguracoesPageProps {
@@ -28,6 +28,8 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
   const [tempTelefone, setTempTelefone] = useState('')
   const [tempEndereco, setTempEndereco] = useState('')
   const [salvando, setSalvando] = useState(false)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Sincronizar valores temporários com os valores persistidos
   useEffect(() => {
@@ -74,6 +76,43 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
     toast.info('Logo redefinida para o padrão')
   }
 
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    // Verificar se é uma imagem
+    if (!file.type.startsWith('image/')) {
+      toast.error('Por favor, selecione um arquivo de imagem')
+      return
+    }
+
+    // Verificar tamanho do arquivo (máximo 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('O arquivo deve ter no máximo 5MB')
+      return
+    }
+
+    setUploadingLogo(true)
+
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      const dataUrl = e.target?.result as string
+      setTempLogoUrl(dataUrl)
+      toast.success('Logo carregada com sucesso!')
+      setUploadingLogo(false)
+    }
+    reader.onerror = () => {
+      toast.error('Erro ao carregar a imagem')
+      setUploadingLogo(false)
+    }
+    reader.readAsDataURL(file)
+
+    // Limpar o input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
   const logosExemplo = [
     'https://images.unsplash.com/photo-1562774053-701939374585?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
     'https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=80&h=80&fit=crop&crop=center&auto=format&q=80',
@@ -104,7 +143,7 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
               Identidade Visual
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-6">
             <div>
               <Label htmlFor="logo-url">URL da Logo</Label>
               <Input
@@ -118,13 +157,46 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
               </p>
             </div>
 
+            <div className="text-center">
+              <p className="text-sm font-medium mb-3">ou</p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingLogo}
+                className="w-full"
+              >
+                {uploadingLogo ? (
+                  <>
+                    <div className="animate-spin h-4 w-4 border-2 border-primary border-t-transparent rounded-full mr-2"></div>
+                    Carregando...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="mr-2 h-4 w-4" />
+                    Carregar Logo do Computador
+                  </>
+                )}
+              </Button>
+              <p className="text-xs text-muted-foreground mt-2">
+                Formatos aceitos: PNG, JPG, GIF. Máximo 5MB.
+              </p>
+            </div>
+
             <div className="flex items-center gap-4">
               <div>
                 <p className="text-sm font-medium mb-2">Prévia atual:</p>
                 <img 
                   src={tempLogoUrl} 
                   alt="Prévia da logo" 
-                  className="h-16 w-16 object-contain rounded-lg border bg-muted"
+                  className="h-20 w-20 object-contain rounded-lg border bg-muted"
                   onError={(e) => {
                     e.currentTarget.src = 'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=ERRO'
                   }}
@@ -275,17 +347,19 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
         <CardContent>
           <div className="p-4 bg-card border rounded-lg">
             <div className="flex items-center gap-3">
-              <img 
-                src={tempLogoUrl} 
-                alt="Logo" 
-                className="h-10 w-10 object-contain rounded-lg"
-                onError={(e) => {
-                  e.currentTarget.src = 'https://via.placeholder.com/40x40/4F46E5/FFFFFF?text=ERRO'
-                }}
-              />
               <div>
-                <h1 className="text-lg font-bold">{tempNome}</h1>
-                <p className="text-xs text-muted-foreground">{tempDescricao}</p>
+                <img 
+                  src={tempLogoUrl} 
+                  alt="Logo" 
+                  className="h-12 w-12 object-contain rounded-lg"
+                  onError={(e) => {
+                    e.currentTarget.src = 'https://via.placeholder.com/48x48/4F46E5/FFFFFF?text=ERRO'
+                  }}
+                />
+                <div>
+                  <h1 className="text-lg font-bold">{tempNome}</h1>
+                  <p className="text-xs text-muted-foreground">{tempDescricao}</p>
+                </div>
               </div>
             </div>
           </div>

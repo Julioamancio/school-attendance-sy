@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { toast } from 'sonner'
 import { FileSpreadsheet, AlertCircle, CheckCircle } from '@phosphor-icons/react'
+import Papa from 'papaparse'
 
 interface ImportExcelDialogProps {
   isOpen: boolean
@@ -32,92 +33,83 @@ export function ImportExcelDialog({ isOpen, onClose, turmas, alunos, onImport }:
   const processExcelFile = (file: File) => {
     setProcessandoArquivo(true)
     
-    const reader = new FileReader()
-    reader.onload = (event) => {
-      try {
-        const data = new Uint8Array(event.target?.result as ArrayBuffer)
-        let content = ''
-        
-        // Decodificar arquivo baseado na extensão
-        if (file.name.toLowerCase().endsWith('.csv')) {
-          content = new TextDecoder('utf-8').decode(data)
-        } else {
-          // Para Excel, tentar decodificar como texto simples
-          content = new TextDecoder('utf-8').decode(data)
-        }
-        
-        const nomesExtraidos = extrairNomesDaColuna(content)
-        
-        if (nomesExtraidos.length === 0) {
-          toast.error('Nenhum nome válido encontrado na primeira coluna do arquivo')
+    Papa.parse(file, {
+      complete: (results) => {
+        try {
+          const nomes: string[] = []
+          
+          // Extrair nomes da primeira coluna (coluna A)
+          for (const row of results.data as any[]) {
+            if (Array.isArray(row) && row.length > 0) {
+              const primeiroValor = row[0]
+              const nomeProcessado = processarNome(primeiroValor)
+              if (nomeProcessado) {
+                nomes.push(nomeProcessado)
+              }
+            }
+          }
+          
+          const nomesUnicos = [...new Set(nomes)] // Remover duplicatas
+          
+          if (nomesUnicos.length === 0) {
+            toast.error('Nenhum nome válido encontrado na primeira coluna do arquivo')
+            setProcessandoArquivo(false)
+            return
+          }
+          
+          // Verificar duplicatas com alunos existentes
+          const duplicatas = nomesUnicos.filter(nome => 
+            alunos.some(aluno => aluno.nome.toLowerCase().trim() === nome.toLowerCase().trim())
+          )
+          
+          const avisos: string[] = []
+          if (duplicatas.length > 0) {
+            avisos.push(`${duplicatas.length} aluno(s) já cadastrado(s) e será(ão) ignorado(s)`)
+          }
+          
+          setImportPreview(nomesUnicos)
+          setWarnings(avisos)
+          toast.success(`${nomesUnicos.length} nome(s) encontrado(s) na coluna A`)
+          
+        } catch (error) {
+          toast.error('Erro ao processar arquivo. Verifique se é um arquivo Excel/CSV válido.')
+          console.error('Erro na importação:', error)
+        } finally {
           setProcessandoArquivo(false)
-          return
         }
-        
-        // Verificar duplicatas
-        const duplicatas = nomesExtraidos.filter(nome => 
-          alunos.some(aluno => aluno.nome.toLowerCase().trim() === nome.toLowerCase().trim())
-        )
-        
-        const avisos: string[] = []
-        if (duplicatas.length > 0) {
-          avisos.push(`${duplicatas.length} aluno(s) já cadastrado(s) e será(ão) ignorado(s)`)
-        }
-        
-        setImportPreview(nomesExtraidos)
-        setWarnings(avisos)
-        toast.success(`${nomesExtraidos.length} nome(s) encontrado(s) na coluna A`)
-        
-      } catch (error) {
-        toast.error('Erro ao processar arquivo. Verifique se é um arquivo Excel/CSV válido.')
-        console.error('Erro na importação:', error)
-      } finally {
+      },
+      error: (error) => {
+        toast.error('Erro ao ler arquivo: ' + error.message)
+        console.error('Erro Papa Parse:', error)
         setProcessandoArquivo(false)
-      }
-    }
-    
-    reader.readAsArrayBuffer(file)
+      },
+      header: false,
+      skipEmptyLines: true,
+      encoding: 'UTF-8'
+    })
   }
 
-  const extrairNomesDaColuna = (content: string): string[] => {
-    const linhas = content.split('\n').filter(linha => linha.trim())
-    const nomes: string[] = []
+  const processarNome = (valor: any): string | null => {
+    if (!valor || typeof valor !== 'string') return null
     
-    for (const linha of linhas) {
-      if (!linha.trim()) continue
-      
-      // Extrair apenas a primeira coluna (coluna A)
-      let primeiroValor = ''
-      
-      if (linha.includes('\t')) {
-        primeiroValor = linha.split('\t')[0]
-      } else if (linha.includes(',')) {
-        primeiroValor = linha.split(',')[0]
-      } else if (linha.includes(';')) {
-        primeiroValor = linha.split(';')[0]
-      } else {
-        primeiroValor = linha
-      }
-      
-      // Limpar aspas, espaços e caracteres especiais
-      primeiroValor = primeiroValor
-        .replace(/^["']|["']$/g, '')
-        .replace(/^\s+|\s+$/g, '')
-        .replace(/[^\p{L}\s]/gu, '')
-      
-      // Validar se é um nome válido
-      if (primeiroValor && 
-          primeiroValor.length >= 2 && 
-          !primeiroValor.toLowerCase().includes('nome') &&
-          !primeiroValor.toLowerCase().includes('aluno') &&
-          !primeiroValor.toLowerCase().includes('student') &&
-          /^[\p{L}\s]+$/u.test(primeiroValor)) {
-        nomes.push(primeiroValor)
-      }
+    // Limpar aspas, espaços e caracteres especiais
+    let nomeProcessado = valor
+      .replace(/^["']|["']$/g, '') // Remover aspas
+      .replace(/^\s+|\s+$/g, '') // Remover espaços
+      .replace(/[^\p{L}\s'-]/gu, '') // Manter apenas letras, espaços, hífen e apóstrofe
+    
+    // Validar se é um nome válido
+    if (nomeProcessado && 
+        nomeProcessado.length >= 2 && 
+        !nomeProcessado.toLowerCase().includes('nome') &&
+        !nomeProcessado.toLowerCase().includes('aluno') &&
+        !nomeProcessado.toLowerCase().includes('student') &&
+        !nomeProcessado.toLowerCase().includes('name') &&
+        /^[\p{L}\s'-]+$/u.test(nomeProcessado)) {
+      return nomeProcessado
     }
     
-    // Remover duplicatas
-    return [...new Set(nomes)]
+    return null
   }
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -178,12 +170,13 @@ export function ImportExcelDialog({ isOpen, onClose, turmas, alunos, onImport }:
           </DialogTitle>
         </DialogHeader>
         
-        <div className="space-y-4">
+        <div className="space-y-6">
           {/* Seleção de Turma */}
-          <div>
-            <Label htmlFor="turma-select">1. Selecione a Turma de Destino</Label>
+          <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+            <Label htmlFor="turma-select" className="text-base font-medium">1. Selecione a Turma de Destino</Label>
+            <p className="text-sm text-blue-600 mb-3">⚠️ Escolha primeiro a turma onde os alunos serão matriculados</p>
             <Select value={selectedTurma} onValueChange={setSelectedTurma}>
-              <SelectTrigger>
+              <SelectTrigger className="bg-white">
                 <SelectValue placeholder="Escolha a turma onde os alunos serão matriculados" />
               </SelectTrigger>
               <SelectContent>
@@ -198,20 +191,30 @@ export function ImportExcelDialog({ isOpen, onClose, turmas, alunos, onImport }:
           
           {/* Upload de Arquivo */}
           {selectedTurma && (
-            <div>
-              <Label htmlFor="file-upload">2. Escolha o Arquivo Excel/CSV</Label>
+            <div className="p-4 border rounded-lg">
+              <Label htmlFor="file-upload" className="text-base font-medium">2. Escolha o Arquivo Excel/CSV</Label>
               <Input
                 id="file-upload"
                 type="file"
                 accept=".xlsx,.xls,.csv"
                 onChange={handleFileUpload}
                 disabled={processandoArquivo}
+                className="mt-3"
               />
               <p className="text-xs text-muted-foreground mt-2">
                 ✓ Apenas a <strong>primeira coluna (coluna A)</strong> será lida<br/>
                 ✓ Formatos aceitos: Excel (.xlsx, .xls) ou CSV (.csv)<br/>
-                ✓ Primeira linha pode ser cabeçalho (será ignorada se não for nome)
+                ✓ Para melhores resultados, salve a planilha Excel como CSV<br/>
+                ✓ Primeira linha pode ser cabeçalho (será ignorada automaticamente)<br/>
+                ✓ Um nome por linha na coluna A<br/>
+                ✓ Nomes duplicados serão ignorados automaticamente
               </p>
+            </div>
+          )}
+
+          {!selectedTurma && (
+            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-center">
+              <p className="text-yellow-700">👆 Primeiro selecione uma turma para continuar</p>
             </div>
           )}
           
@@ -236,9 +239,9 @@ export function ImportExcelDialog({ isOpen, onClose, turmas, alunos, onImport }:
           
           {/* Prévia da Importação */}
           {importPreview.length > 0 && (
-            <div>
-              <Label>3. Prévia da Importação</Label>
-              <div className="max-h-40 overflow-y-auto border rounded-lg p-3 bg-muted/50">
+            <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+              <Label className="text-base font-medium">3. Prévia da Importação</Label>
+              <div className="max-h-40 overflow-y-auto border rounded-lg p-3 bg-white mt-3">
                 <p className="text-sm font-medium mb-2 flex items-center gap-2">
                   <CheckCircle className="h-4 w-4 text-green-600" />
                   {importPreview.length} aluno(s) encontrado(s):

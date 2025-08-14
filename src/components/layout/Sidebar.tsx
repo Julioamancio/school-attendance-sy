@@ -91,9 +91,9 @@ export function Sidebar({ user, currentPage, onPageChange, isOpen, onToggle, onL
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-card border-r">
       {/* Header */}
-      <div className="flex items-center justify-between p-6 border-b min-h-[90px]">
+      <div className="flex items-center justify-between p-6 border-b min-h-[100px]">
         <div className="flex-1 min-w-0 mr-3">
-          <DynamicLogo size="sm" />
+          <DynamicLogo size="md" />
         </div>
         <Button
           variant="ghost"

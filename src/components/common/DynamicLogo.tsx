@@ -12,9 +12,9 @@ export function DynamicLogo({ size = 'md', className = '' }: DynamicLogoProps) {
   const [descricaoInstituicao] = useKV('descricao_instituicao', CONFIG.APP_NAME)
 
   const sizeClasses = {
-    sm: 'h-16 w-16 object-contain',
-    md: 'h-20 w-20 object-contain', 
-    lg: 'h-24 w-24 object-contain'
+    sm: 'h-12 w-12 object-contain',
+    md: 'h-16 w-16 object-contain', 
+    lg: 'h-20 w-20 object-contain'
   }
 
   const textClasses = {

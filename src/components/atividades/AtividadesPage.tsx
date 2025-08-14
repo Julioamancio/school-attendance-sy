@@ -42,7 +42,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
   const [formData, setFormData] = useState({
     nome: '',
     descricao: '',
-    turmaId: 'selecionar',
+    turmaId: '',
     tipo: 'Prova' as const,
     data: '',
     aulasNecessarias: 1,
@@ -54,7 +54,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
     setFormData({
       nome: '',
       descricao: '',
-      turmaId: 'selecionar',
+      turmaId: '',
       tipo: 'Prova',
       data: '',
       aulasNecessarias: 1,
@@ -67,7 +67,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     
-    if (formData.turmaId === 'selecionar') {
+    if (!formData.turmaId) {
       toast.error('Por favor, selecione uma turma')
       return
     }
