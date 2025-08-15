@@ -655,7 +655,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
             </CardContent>
           </Card>
         )}
-      )}
+      </div>
     </div>
   )
 }
