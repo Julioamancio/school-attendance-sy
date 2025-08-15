@@ -8,8 +8,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
-import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2, FileSpreadsheet } from '@phosphor-icons/react'
+import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2, FileSpreadsheet, SquaresFour, Edit, Trash } from '@phosphor-icons/react'
 import { User } from '../../App'
 import { calcularPontuacaoParticipacao, calcularResultadosAtividade, type RegistroPresenca } from '../../lib/participacao-automatica'
 import { ExcelExporter } from '../../lib/excel-export'
@@ -36,12 +37,135 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [dataChamada, setDataChamada] = useState(new Date().toISOString().split('T')[0])
   const [etapasSelecionadasLote, setEtapasSelecionadasLote] = useState<number[]>([])
   
+  // Estados para a visualização organizada
+  const [turmaSelecionadaOrganizada, setTurmaSelecionadaOrganizada] = useState('')
+  const [etapaSelecionadaOrganizada, setEtapaSelecionadaOrganizada] = useState('')
+  const [dataChamadaOrganizada, setDataChamadaOrganizada] = useState(new Date().toISOString().split('T')[0])
+  const [presencasOrganizadas, setPresencasOrganizadas] = useState<Record<string, Record<string, boolean>>>({})
+  const [editandoAluno, setEditandoAluno] = useState<{ alunoId: string, atividadeId: string } | null>(null)
+  
   const dataAtual = new Date().toLocaleDateString('pt-BR', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric'
   })
+
+  // Funções para visualização organizada
+  const getAtividadesPorTurmaEEtapa = () => {
+    if (!turmaSelecionadaOrganizada || !etapaSelecionadaOrganizada) return []
+    
+    return atividades.filter((atividade: any) => 
+      atividade.turmaId === turmaSelecionadaOrganizada &&
+      atividade.etapa === parseInt(etapaSelecionadaOrganizada) &&
+      (user.role === 'ADM' || atividade.professorId === user.id)
+    )
+  }
+
+  const getAlunosDaTurmaOrganizada = () => {
+    if (!turmaSelecionadaOrganizada) return []
+    return alunos.filter((aluno: any) => aluno.turmaId === turmaSelecionadaOrganizada)
+  }
+
+  const getRegistroExistente = (alunoId: string, atividadeId: string) => {
+    return registros.find(registro => 
+      registro.alunoId === alunoId && 
+      registro.atividadeId === atividadeId && 
+      registro.data === dataChamadaOrganizada
+    )
+  }
+
+  const handlePresencaOrganizadaChange = (alunoId: string, atividadeId: string, presente: boolean) => {
+    setPresencasOrganizadas(prev => ({
+      ...prev,
+      [alunoId]: {
+        ...prev[alunoId],
+        [atividadeId]: presente
+      }
+    }))
+  }
+
+  const handleSalvarPresencaOrganizada = (alunoId: string, atividadeId: string) => {
+    const presente = presencasOrganizadas[alunoId]?.[atividadeId] ?? false
+    
+    // Remove registro existente se houver
+    const registrosFiltrados = registros.filter(registro => 
+      !(registro.alunoId === alunoId && registro.atividadeId === atividadeId && registro.data === dataChamadaOrganizada)
+    )
+    
+    // Adiciona novo registro
+    const novoRegistro: RegistroPresenca = {
+      id: `${atividadeId}-${alunoId}-${Date.now()}`,
+      atividadeId,
+      alunoId,
+      presente,
+      data: dataChamadaOrganizada,
+      professorId: user.id
+    }
+    
+    setRegistros([...registrosFiltrados, novoRegistro])
+    
+    // Se for atividade de participação, recalcular pontos
+    const atividade = atividades.find((a: any) => a.id === atividadeId)
+    if (atividade?.tipo === 'Participação') {
+      const alunosIds = [alunoId]
+      const novosRegistros = calcularResultadosAtividade(
+        atividade,
+        [...registrosFiltrados, novoRegistro],
+        alunosIds
+      )
+      
+      setResultadosParticipacao((currentResults: any[]) => {
+        const resultadosFiltrados = currentResults.filter((r: any) => 
+          !(r.atividadeId === atividadeId && r.alunoId === alunoId)
+        )
+        return [...resultadosFiltrados, ...novosRegistros]
+      })
+    }
+    
+    const aluno = alunos.find((a: any) => a.id === alunoId)
+    const nomeAluno = aluno?.nome || 'Aluno'
+    const dataFormatada = new Date(dataChamadaOrganizada).toLocaleDateString('pt-BR')
+    
+    toast.success(`Presença de ${nomeAluno} atualizada para ${dataFormatada}: ${presente ? 'Presente' : 'Ausente'}`)
+    setEditandoAluno(null)
+  }
+
+  const handleDeletarRegistroOrganizado = (alunoId: string, atividadeId: string) => {
+    setRegistros(registros.filter(registro => 
+      !(registro.alunoId === alunoId && registro.atividadeId === atividadeId && registro.data === dataChamadaOrganizada)
+    ))
+    
+    // Remover resultados de participação relacionados
+    setResultadosParticipacao((currentResults: any[]) => 
+      currentResults.filter((r: any) => 
+        !(r.atividadeId === atividadeId && r.alunoId === alunoId)
+      )
+    )
+    
+    const aluno = alunos.find((a: any) => a.id === alunoId)
+    const nomeAluno = aluno?.nome || 'Aluno'
+    const dataFormatada = new Date(dataChamadaOrganizada).toLocaleDateString('pt-BR')
+    
+    toast.success(`Registro de ${nomeAluno} removido para ${dataFormatada}`)
+  }
+
+  const carregarPresencasOrganizadas = () => {
+    const atividadesDaTurma = getAtividadesPorTurmaEEtapa()
+    const alunosDaTurma = getAlunosDaTurmaOrganizada()
+    
+    const novasPresencas: Record<string, Record<string, boolean>> = {}
+    
+    alunosDaTurma.forEach(aluno => {
+      novasPresencas[aluno.id] = {}
+      atividadesDaTurma.forEach(atividade => {
+        const registro = getRegistroExistente(aluno.id, atividade.id)
+        novasPresencas[aluno.id][atividade.id] = registro?.presente ?? false
+      })
+    })
+    
+    setPresencasOrganizadas(novasPresencas)
+  }
 
   const getAtividadesDisponiveis = () => {
     if (user.role === 'ADM') {
@@ -559,470 +683,759 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               </div>
             </DialogContent>
           </Dialog>
-
-          <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Zap className="mr-2 h-4 w-4" />
-                Chamada em Lote
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Chamada em Lote por Turma</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm font-medium">Selecione a turma:</label>
-                  <Select value={turmaSelecionadaLote} onValueChange={setTurmaSelecionadaLote}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Escolha uma turma" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(() => {
-                        // Filtrar turmas que têm atividades do usuário
-                        const turmasComAtividades = turmas.filter((turma: any) => {
-                          return atividades.some((atividade: any) => 
-                            atividade.turmaId === turma.id &&
-                            (user.role === 'ADM' || atividade.professorId === user.id)
-                          )
-                        })
-                        
-                        return turmasComAtividades.map((turma: any) => (
-                          <SelectItem key={turma.id} value={turma.id}>
-                            {turma.nome}
-                          </SelectItem>
-                        ))
-                      })()}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {turmaSelecionadaLote && (
-                  <div>
-                    <label className="text-sm font-medium mb-2 block">Selecione as etapas:</label>
-                    <div className="space-y-2">
-                      {(() => {
-                        // Obter etapas disponíveis para a turma selecionada
-                        const etapasDisponiveis = [...new Set(
-                          atividades
-                            .filter((atividade: any) => 
-                              atividade.turmaId === turmaSelecionadaLote &&
-                              (user.role === 'ADM' || atividade.professorId === user.id)
-                            )
-                            .map((atividade: any) => atividade.etapa)
-                        )].sort((a, b) => a - b)
-
-                        if (etapasDisponiveis.length === 0) {
-                          return (
-                            <p className="text-sm text-red-600">
-                              Nenhuma etapa disponível para esta turma
-                            </p>
-                          )
-                        }
-
-                        return etapasDisponiveis.map((etapa: number) => (
-                          <label key={etapa} className="flex items-center gap-2 cursor-pointer">
-                            <Checkbox
-                              checked={etapasSelecionadasLote.includes(etapa)}
-                              onCheckedChange={(checked) => {
-                                if (checked) {
-                                  setEtapasSelecionadasLote(prev => [...prev, etapa].sort((a, b) => a - b))
-                                } else {
-                                  setEtapasSelecionadasLote(prev => prev.filter(e => e !== etapa))
-                                }
-                              }}
-                            />
-                            <span className="text-sm">Etapa {etapa}</span>
-                            <Badge variant="outline" className="text-xs">
-                              {atividades.filter((a: any) => 
-                                a.turmaId === turmaSelecionadaLote && 
-                                a.etapa === etapa &&
-                                (user.role === 'ADM' || a.professorId === user.id)
-                              ).length} atividades
-                            </Badge>
-                          </label>
-                        ))
-                      })()}
-                    </div>
-                  </div>
-                )}
-                
-                {turmaSelecionadaLote && etapasSelecionadasLote.length > 0 && (
-                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Users className="h-4 w-4 text-blue-600" />
-                      <span className="text-sm font-medium text-blue-700">Atividades Encontradas</span>
-                    </div>
-                    <div className="space-y-2">
-                      {(() => {
-                        const atividadesTurma = atividades.filter((atividade: any) => 
-                          atividade.turmaId === turmaSelecionadaLote &&
-                          etapasSelecionadasLote.includes(atividade.etapa) &&
-                          (user.role === 'ADM' || atividade.professorId === user.id)
-                        )
-                        const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome
-                        const etapasTexto = etapasSelecionadasLote.map(e => `Etapa ${e}`).join(', ')
-                        
-                        if (atividadesTurma.length === 0) {
-                          return (
-                            <p className="text-sm text-red-600">
-                              Nenhuma atividade encontrada na {turmaNome} para as etapas selecionadas
-                            </p>
-                          )
-                        }
-                        
-                        return (
-                          <>
-                            <p className="text-sm text-blue-600">
-                              <strong>{atividadesTurma.length} atividade(s)</strong> serão processadas na {turmaNome} ({etapasTexto})
-                            </p>
-                            <div className="text-xs text-blue-500 space-y-1">
-                              {atividadesTurma.map((atividade: any) => (
-                                <div key={atividade.id} className="flex items-center justify-between">
-                                  <span>• {atividade.nome}</span>
-                                  <div className="flex gap-1">
-                                    <Badge variant="outline" className="text-xs">
-                                      Etapa {atividade.etapa}
-                                    </Badge>
-                                    <Badge variant="secondary" className="text-xs">
-                                      {atividade.tipo}
-                                    </Badge>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </>
-                        )
-                      })()}
-                    </div>
-                  </div>
-                )}
-                
-                <div className="p-4 bg-muted rounded-lg">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Zap className="h-4 w-4 text-blue-600" />
-                    <span className="text-sm font-medium">Chamada Automática por Turma e Etapas</span>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    Esta opção marcará presença para todos os alunos em todas as atividades das etapas selecionadas da turma escolhida. 
-                    Para atividades de participação, os pontos serão calculados automaticamente.
-                  </p>
-                </div>
-                
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => {
-                    setIsChamadaLoteOpen(false)
-                    setTurmaSelecionadaLote('')
-                    setEtapasSelecionadasLote([])
-                  }}>
-                    Cancelar
-                  </Button>
-                  <Button 
-                    onClick={handleChamadaLote}
-                    disabled={!turmaSelecionadaLote || etapasSelecionadasLote.length === 0}
-                  >
-                    Executar Chamada em Lote
-                  </Button>
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
-
-          {atividadeSelecionada && (
-            <Button onClick={handleSalvarChamada} disabled={salvando}>
-              <Save className="mr-2 h-4 w-4" />
-              {salvando ? 'Salvando...' : 'Salvar Chamada'}
-            </Button>
-          )}
         </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckSquare className="h-5 w-5" />
-            Selecionar Atividade
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="atividade-select" className="text-sm font-medium">
-                  Selecionar Atividade
-                </Label>
-                <Select value={atividadeSelecionada} onValueChange={handleAtividadeChange}>
-                  <SelectTrigger id="atividade-select">
-                    <SelectValue placeholder="Selecione uma atividade para lançar a chamada" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {atividadesDisponiveis.map((atividade: any) => (
-                      <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
-                        <div className="flex items-center gap-2">
-                          <span>{atividade.nome}</span>
-                          <Badge variant="outline">{atividade.turmaNome}</Badge>
-                          <Badge variant="secondary">{atividade.tipo}</Badge>
-                          <Badge variant="default" className="bg-blue-100 text-blue-700 hover:bg-blue-200">
-                            Etapa {atividade.etapa}
-                          </Badge>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div>
-                <Label htmlFor="data-chamada" className="text-sm font-medium">
-                  Data da Chamada
-                </Label>
-                <Input
-                  id="data-chamada"
-                  type="date"
-                  value={dataChamada}
-                  onChange={(e) => handleDataChange(e.target.value)}
-                  className="w-full"
-                />
-              </div>
-            </div>
-          </div>
-          
-          {atividadeAtual && (
-            <div className="mt-4 p-4 bg-muted rounded-lg">
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-4 text-sm">
-                <div>
-                  <span className="text-muted-foreground">Turma:</span>
-                  <p className="font-medium">{atividadeAtual.turmaNome}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Etapa:</span>
-                  <p className="font-medium text-blue-700">Etapa {atividadeAtual.etapa}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Período:</span>
-                  <p className="font-medium">
-                    {new Date(atividadeAtual.dataInicio).toLocaleDateString('pt-BR')} - {new Date(atividadeAtual.dataFim).toLocaleDateString('pt-BR')}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Dia da semana:</span>
-                  <p className="font-medium">{atividadeAtual.diaSemana}s</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Total de aulas:</span>
-                  <p className="font-medium">{atividadeAtual.quantidadeAulas}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Pontos máximos:</span>
-                  <p className="font-medium">{atividadeAtual.pontosMaximos}</p>
-                </div>
-              </div>
-              {atividadeAtual.tipo === 'Participação' && (
-                <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded text-sm text-blue-700">
-                  <strong>Atividade de Participação:</strong> Os pontos serão calculados automaticamente baseados na frequência de presença do aluno.
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="atividade" className="w-full">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="atividade" className="flex items-center gap-2">
+            <CheckSquare className="h-4 w-4" />
+            Chamada por Atividade
+          </TabsTrigger>
+          <TabsTrigger value="organizada" className="flex items-center gap-2">
+            <SquaresFour className="h-4 w-4" />
+            Visualização Organizada
+          </TabsTrigger>
+        </TabsList>
 
-      {atividadeSelecionada && alunosDaTurma.length > 0 && (
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5" />
-                Lista de Presença
-              </CardTitle>
-              <div className="flex items-center gap-2">
-                {jaTemRegistros && (
-                  <Badge variant="outline" className="text-xs">
-                    <Clock className="h-3 w-3 mr-1" />
-                    Já registrado para {new Date(dataChamada).toLocaleDateString('pt-BR')}
-                  </Badge>
-                )}
-                {alunosSelecionados.length > 0 && (
-                  <Badge variant="secondary" className="text-xs">
-                    {alunosSelecionados.length} selecionado(s)
-                  </Badge>
-                )}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {/* Controles de seleção múltipla */}
-            <div className="mb-4 p-3 bg-muted rounded-lg">
-              <div className="flex items-center justify-between mb-3">
-                <label className="flex items-center gap-3 cursor-pointer">
-                  <Checkbox
-                    checked={todosAlunosSelecionados}
-                    onCheckedChange={handleSelecionarTodosAlunos}
-                    className="h-4 w-4"
-                  />
-                  <span className="text-sm text-muted-foreground">
-                    Selecionar todos ({alunosDaTurma.length} alunos)
-                  </span>
-                </label>
-                
-                {alunosSelecionados.length > 0 && (
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleMarcarTodosPresentes}
-                    >
-                      <CheckCircle className="h-4 w-4 mr-1" />
-                      Marcar Presentes
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleMarcarTodosAusentes}
-                    >
-                      <XCircle className="h-4 w-4 mr-1" />
-                      Marcar Ausentes
-                    </Button>
+        <TabsContent value="atividade" className="space-y-6 mt-6">
+          <div className="flex gap-2">
+            <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline">
+                  <Zap className="mr-2 h-4 w-4" />
+                  Chamada em Lote
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Chamada em Lote por Turma</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium">Selecione a turma:</label>
+                    <Select value={turmaSelecionadaLote} onValueChange={setTurmaSelecionadaLote}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Escolha uma turma" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(() => {
+                          // Filtrar turmas que têm atividades do usuário
+                          const turmasComAtividades = turmas.filter((turma: any) => {
+                            return atividades.some((atividade: any) => 
+                              atividade.turmaId === turma.id &&
+                              (user.role === 'ADM' || atividade.professorId === user.id)
+                            )
+                          })
+                          
+                          return turmasComAtividades.map((turma: any) => (
+                            <SelectItem key={turma.id} value={turma.id}>
+                              {turma.nome}
+                            </SelectItem>
+                          ))
+                        })()}
+                      </SelectContent>
+                    </Select>
                   </div>
-                )}
-              </div>
-            </div>
 
-            <div className="space-y-3">
-              {alunosDaTurma.map((aluno: any) => {
-                const presente = presencas[aluno.id] || false
-                const pontos = calcularPontuacao(aluno.id)
-                const alunoSelecionado = alunosSelecionados.includes(aluno.id)
-                
-                return (
-                  <div
-                    key={aluno.id}
-                    className={`flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors ${
-                      alunoSelecionado ? 'ring-2 ring-primary' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        checked={alunoSelecionado}
-                        onCheckedChange={(checked) => 
-                          handleSelecionarAluno(aluno.id, checked as boolean)
-                        }
-                        className="h-4 w-4"
-                      />
-                      <Checkbox
-                        checked={presente}
-                        onCheckedChange={(checked) => 
-                          handlePresencaChange(aluno.id, checked as boolean)
-                        }
-                        className="h-4 w-4"
-                      />
-                      <div>
-                        <p className="font-medium">{aluno.nome}</p>
-                        {aluno.email && (
-                          <p className="text-sm text-muted-foreground">{aluno.email}</p>
-                        )}
+                  {turmaSelecionadaLote && (
+                    <div>
+                      <label className="text-sm font-medium mb-2 block">Selecione as etapas:</label>
+                      <div className="space-y-2">
+                        {(() => {
+                          // Obter etapas disponíveis para a turma selecionada
+                          const etapasDisponiveis = [...new Set(
+                            atividades
+                              .filter((atividade: any) => 
+                                atividade.turmaId === turmaSelecionadaLote &&
+                                (user.role === 'ADM' || atividade.professorId === user.id)
+                              )
+                              .map((atividade: any) => atividade.etapa)
+                          )].sort((a, b) => a - b)
+
+                          if (etapasDisponiveis.length === 0) {
+                            return (
+                              <p className="text-sm text-red-600">
+                                Nenhuma etapa disponível para esta turma
+                              </p>
+                            )
+                          }
+
+                          return etapasDisponiveis.map((etapa: number) => (
+                            <label key={etapa} className="flex items-center gap-2 cursor-pointer">
+                              <Checkbox
+                                checked={etapasSelecionadasLote.includes(etapa)}
+                                onCheckedChange={(checked) => {
+                                  if (checked) {
+                                    setEtapasSelecionadasLote(prev => [...prev, etapa].sort((a, b) => a - b))
+                                  } else {
+                                    setEtapasSelecionadasLote(prev => prev.filter(e => e !== etapa))
+                                  }
+                                }}
+                              />
+                              <span className="text-sm">Etapa {etapa}</span>
+                              <Badge variant="outline" className="text-xs">
+                                {atividades.filter((a: any) => 
+                                  a.turmaId === turmaSelecionadaLote && 
+                                  a.etapa === etapa &&
+                                  (user.role === 'ADM' || a.professorId === user.id)
+                                ).length} atividades
+                              </Badge>
+                            </label>
+                          ))
+                        })()}
                       </div>
                     </div>
-                    
-                    <div className="flex items-center gap-2">
-                      {atividadeAtual?.tipo === 'Participação' && typeof pontos === 'number' && (
-                        <Badge variant="outline" className="text-xs">
-                          {pontos} pts
-                        </Badge>
-                      )}
-                      {atividadeAtual?.tipo === 'Comum' && (
-                        <Badge variant="secondary" className="text-xs">
-                          Pontos manuais
-                        </Badge>
-                      )}
-                      <Badge variant={presente ? 'default' : 'secondary'}>
-                        {presente ? 'Presente' : 'Ausente'}
-                      </Badge>
+                  )}
+                  
+                  {turmaSelecionadaLote && etapasSelecionadasLote.length > 0 && (
+                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Users className="h-4 w-4 text-blue-600" />
+                        <span className="text-sm font-medium text-blue-700">Atividades Encontradas</span>
+                      </div>
+                      <div className="space-y-2">
+                        {(() => {
+                          const atividadesTurma = atividades.filter((atividade: any) => 
+                            atividade.turmaId === turmaSelecionadaLote &&
+                            etapasSelecionadasLote.includes(atividade.etapa) &&
+                            (user.role === 'ADM' || atividade.professorId === user.id)
+                          )
+                          const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome
+                          const etapasTexto = etapasSelecionadasLote.map(e => `Etapa ${e}`).join(', ')
+                          
+                          if (atividadesTurma.length === 0) {
+                            return (
+                              <p className="text-sm text-red-600">
+                                Nenhuma atividade encontrada na {turmaNome} para as etapas selecionadas
+                              </p>
+                            )
+                          }
+                          
+                          return (
+                            <>
+                              <p className="text-sm text-blue-600">
+                                <strong>{atividadesTurma.length} atividade(s)</strong> serão processadas na {turmaNome} ({etapasTexto})
+                              </p>
+                              <div className="text-xs text-blue-500 space-y-1">
+                                {atividadesTurma.map((atividade: any) => (
+                                  <div key={atividade.id} className="flex items-center justify-between">
+                                    <span>• {atividade.nome}</span>
+                                    <div className="flex gap-1">
+                                      <Badge variant="outline" className="text-xs">
+                                        Etapa {atividade.etapa}
+                                      </Badge>
+                                      <Badge variant="secondary" className="text-xs">
+                                        {atividade.tipo}
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </>
+                          )
+                        })()}
+                      </div>
                     </div>
+                  )}
+                  
+                  <div className="p-4 bg-muted rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Zap className="h-4 w-4 text-blue-600" />
+                      <span className="text-sm font-medium">Chamada Automática por Turma e Etapas</span>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Esta opção marcará presença para todos os alunos em todas as atividades das etapas selecionadas da turma escolhida. 
+                      Para atividades de participação, os pontos serão calculados automaticamente.
+                    </p>
                   </div>
-                )
-              })}
-            </div>
-            
-            <div className="mt-6 p-4 bg-muted rounded-lg">
-              <div className="flex justify-between items-center mb-3">
-                <span className="text-sm font-medium">Resumo da Chamada:</span>
-                <div className="flex gap-4 text-sm">
-                  <span>
-                    Presentes: <strong>{Object.values(presencas).filter(Boolean).length}</strong>
-                  </span>
-                  <span>
-                    Total: <strong>{alunosDaTurma.length}</strong>
-                  </span>
-                  <span>
-                    Taxa: <strong>
-                      {alunosDaTurma.length > 0 
-                        ? Math.round((Object.values(presencas).filter(Boolean).length / alunosDaTurma.length) * 100)
-                        : 0
-                      }%
-                    </strong>
-                  </span>
+                  
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" onClick={() => {
+                      setIsChamadaLoteOpen(false)
+                      setTurmaSelecionadaLote('')
+                      setEtapasSelecionadasLote([])
+                    }}>
+                      Cancelar
+                    </Button>
+                    <Button 
+                      onClick={handleChamadaLote}
+                      disabled={!turmaSelecionadaLote || etapasSelecionadasLote.length === 0}
+                    >
+                      Executar Chamada em Lote
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            {atividadeSelecionada && (
+              <Button onClick={handleSalvarChamada} disabled={salvando}>
+                <Save className="mr-2 h-4 w-4" />
+                {salvando ? 'Salvando...' : 'Salvar Chamada'}
+              </Button>
+            )}
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CheckSquare className="h-5 w-5" />
+                Selecionar Atividade
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="atividade-select" className="text-sm font-medium">
+                      Selecionar Atividade
+                    </Label>
+                    <Select value={atividadeSelecionada} onValueChange={handleAtividadeChange}>
+                      <SelectTrigger id="atividade-select">
+                        <SelectValue placeholder="Selecione uma atividade para lançar a chamada" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {atividadesDisponiveis.map((atividade: any) => (
+                          <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
+                            <div className="flex items-center gap-2">
+                              <span>{atividade.nome}</span>
+                              <Badge variant="outline">{atividade.turmaNome}</Badge>
+                              <Badge variant="secondary">{atividade.tipo}</Badge>
+                              <Badge variant="default" className="bg-blue-100 text-blue-700 hover:bg-blue-200">
+                                Etapa {atividade.etapa}
+                              </Badge>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div>
+                    <Label htmlFor="data-chamada" className="text-sm font-medium">
+                      Data da Chamada
+                    </Label>
+                    <Input
+                      id="data-chamada"
+                      type="date"
+                      value={dataChamada}
+                      onChange={(e) => handleDataChange(e.target.value)}
+                      className="w-full"
+                    />
+                  </div>
                 </div>
               </div>
               
-              {atividadeAtual?.tipo === 'Participação' && (
-                <div className="pt-3 border-t border-border">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Calculator className="h-4 w-4 text-blue-600" />
-                      <span className="text-sm font-medium text-blue-700">Pontuação Automática:</span>
+              {atividadeAtual && (
+                <div className="mt-4 p-4 bg-muted rounded-lg">
+                  <div className="grid grid-cols-2 md:grid-cols-6 gap-4 text-sm">
+                    <div>
+                      <span className="text-muted-foreground">Turma:</span>
+                      <p className="font-medium">{atividadeAtual.turmaNome}</p>
                     </div>
-                    <div className="text-sm text-blue-600">
-                      <strong>
-                        {Object.values(presencas).filter(Boolean).length > 0 && 
-                          `${alunosDaTurma.filter((aluno: any) => {
-                            const pontos = calcularPontuacao(aluno.id)
-                            return typeof pontos === 'number' && pontos > 0
-                          }).length} alunos receberão pontos`
-                        }
-                      </strong>
+                    <div>
+                      <span className="text-muted-foreground">Etapa:</span>
+                      <p className="font-medium text-blue-700">Etapa {atividadeAtual.etapa}</p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Período:</span>
+                      <p className="font-medium">
+                        {new Date(atividadeAtual.dataInicio).toLocaleDateString('pt-BR')} - {new Date(atividadeAtual.dataFim).toLocaleDateString('pt-BR')}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Dia da semana:</span>
+                      <p className="font-medium">{atividadeAtual.diaSemana}s</p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Total de aulas:</span>
+                      <p className="font-medium">{atividadeAtual.quantidadeAulas}</p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Pontos máximos:</span>
+                      <p className="font-medium">{atividadeAtual.pontosMaximos}</p>
                     </div>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Os pontos são calculados automaticamente baseados na frequência de presença de cada aluno
-                  </p>
+                  {atividadeAtual.tipo === 'Participação' && (
+                    <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded text-sm text-blue-700">
+                      <strong>Atividade de Participação:</strong> Os pontos serão calculados automaticamente baseados na frequência de presença do aluno.
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+            </CardContent>
+          </Card>
 
-      {atividadeSelecionada && alunosDaTurma.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-8">
-            <Users className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground text-center">
-              Nenhum aluno encontrado nesta turma
-            </p>
-            <p className="text-sm text-muted-foreground mt-2">
-              Verifique se há alunos cadastrados na turma da atividade selecionada
-            </p>
-          </CardContent>
-        </Card>
-      )}
+          {atividadeSelecionada && alunosDaTurma.length > 0 && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5" />
+                    Lista de Presença
+                  </CardTitle>
+                  <div className="flex items-center gap-2">
+                    {jaTemRegistros && (
+                      <Badge variant="outline" className="text-xs">
+                        <Clock className="h-3 w-3 mr-1" />
+                        Já registrado para {new Date(dataChamada).toLocaleDateString('pt-BR')}
+                      </Badge>
+                    )}
+                    {alunosSelecionados.length > 0 && (
+                      <Badge variant="secondary" className="text-xs">
+                        {alunosSelecionados.length} selecionado(s)
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {/* Controles de seleção múltipla */}
+                <div className="mb-4 p-3 bg-muted rounded-lg">
+                  <div className="flex items-center justify-between mb-3">
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <Checkbox
+                        checked={todosAlunosSelecionados}
+                        onCheckedChange={handleSelecionarTodosAlunos}
+                        className="h-4 w-4"
+                      />
+                      <span className="text-sm text-muted-foreground">
+                        Selecionar todos ({alunosDaTurma.length} alunos)
+                      </span>
+                    </label>
+                    
+                    {alunosSelecionados.length > 0 && (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleMarcarTodosPresentes}
+                        >
+                          <CheckCircle className="h-4 w-4 mr-1" />
+                          Marcar Presentes
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleMarcarTodosAusentes}
+                        >
+                          <XCircle className="h-4 w-4 mr-1" />
+                          Marcar Ausentes
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
-      {!atividadeSelecionada && (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-8">
-            <CheckSquare className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground text-center">
-              Selecione uma atividade para começar o lançamento da chamada
-            </p>
-            {atividadesDisponiveis.length === 0 && (
-              <p className="text-sm text-muted-foreground mt-2">
-                Nenhuma atividade disponível. Crie uma atividade primeiro.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      )}
+                <div className="space-y-3">
+                  {alunosDaTurma.map((aluno: any) => {
+                    const presente = presencas[aluno.id] || false
+                    const pontos = calcularPontuacao(aluno.id)
+                    const alunoSelecionado = alunosSelecionados.includes(aluno.id)
+                    
+                    return (
+                      <div
+                        key={aluno.id}
+                        className={`flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors ${
+                          alunoSelecionado ? 'ring-2 ring-primary' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <Checkbox
+                            checked={alunoSelecionado}
+                            onCheckedChange={(checked) => 
+                              handleSelecionarAluno(aluno.id, checked as boolean)
+                            }
+                            className="h-4 w-4"
+                          />
+                          <Checkbox
+                            checked={presente}
+                            onCheckedChange={(checked) => 
+                              handlePresencaChange(aluno.id, checked as boolean)
+                            }
+                            className="h-4 w-4"
+                          />
+                          <div>
+                            <p className="font-medium">{aluno.nome}</p>
+                            {aluno.email && (
+                              <p className="text-sm text-muted-foreground">{aluno.email}</p>
+                            )}
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center gap-2">
+                          {atividadeAtual?.tipo === 'Participação' && typeof pontos === 'number' && (
+                            <Badge variant="outline" className="text-xs">
+                              {pontos} pts
+                            </Badge>
+                          )}
+                          {atividadeAtual?.tipo === 'Comum' && (
+                            <Badge variant="secondary" className="text-xs">
+                              Pontos manuais
+                            </Badge>
+                          )}
+                          <Badge variant={presente ? 'default' : 'secondary'}>
+                            {presente ? 'Presente' : 'Ausente'}
+                          </Badge>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                
+                <div className="mt-6 p-4 bg-muted rounded-lg">
+                  <div className="flex justify-between items-center mb-3">
+                    <span className="text-sm font-medium">Resumo da Chamada:</span>
+                    <div className="flex gap-4 text-sm">
+                      <span>
+                        Presentes: <strong>{Object.values(presencas).filter(Boolean).length}</strong>
+                      </span>
+                      <span>
+                        Total: <strong>{alunosDaTurma.length}</strong>
+                      </span>
+                      <span>
+                        Taxa: <strong>
+                          {alunosDaTurma.length > 0 
+                            ? Math.round((Object.values(presencas).filter(Boolean).length / alunosDaTurma.length) * 100)
+                            : 0
+                          }%
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  
+                  {atividadeAtual?.tipo === 'Participação' && (
+                    <div className="pt-3 border-t border-border">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Calculator className="h-4 w-4 text-blue-600" />
+                          <span className="text-sm font-medium text-blue-700">Pontuação Automática:</span>
+                        </div>
+                        <div className="text-sm text-blue-600">
+                          <strong>
+                            {Object.values(presencas).filter(Boolean).length > 0 && 
+                              `${alunosDaTurma.filter((aluno: any) => {
+                                const pontos = calcularPontuacao(aluno.id)
+                                return typeof pontos === 'number' && pontos > 0
+                              }).length} alunos receberão pontos`
+                            }
+                          </strong>
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Os pontos são calculados automaticamente baseados na frequência de presença de cada aluno
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {atividadeSelecionada && alunosDaTurma.length === 0 && (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <Users className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground text-center">
+                  Nenhum aluno encontrado nesta turma
+                </p>
+                <p className="text-sm text-muted-foreground mt-2">
+                  Verifique se há alunos cadastrados na turma da atividade selecionada
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {!atividadeSelecionada && (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <CheckSquare className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground text-center">
+                  Selecione uma atividade para começar o lançamento da chamada
+                </p>
+                {atividadesDisponiveis.length === 0 && (
+                  <p className="text-sm text-muted-foreground mt-2">
+                    Nenhuma atividade disponível. Crie uma atividade primeiro.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="organizada" className="space-y-6 mt-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <SquaresFour className="h-5 w-5" />
+                Visualização Organizada por Turma e Etapa
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <Label htmlFor="turma-organizada" className="text-sm font-medium">
+                      Selecionar Turma
+                    </Label>
+                    <Select value={turmaSelecionadaOrganizada} onValueChange={(value) => {
+                      setTurmaSelecionadaOrganizada(value)
+                      setEtapaSelecionadaOrganizada('')
+                    }}>
+                      <SelectTrigger id="turma-organizada">
+                        <SelectValue placeholder="Selecione uma turma" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(() => {
+                          const turmasComAtividades = turmas.filter((turma: any) => {
+                            return atividades.some((atividade: any) => 
+                              atividade.turmaId === turma.id &&
+                              (user.role === 'ADM' || atividade.professorId === user.id)
+                            )
+                          })
+                          
+                          return turmasComAtividades.map((turma: any) => (
+                            <SelectItem key={turma.id} value={turma.id}>
+                              {turma.nome}
+                            </SelectItem>
+                          ))
+                        })()}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div>
+                    <Label htmlFor="etapa-organizada" className="text-sm font-medium">
+                      Selecionar Etapa
+                    </Label>
+                    <Select 
+                      value={etapaSelecionadaOrganizada} 
+                      onValueChange={(value) => {
+                        setEtapaSelecionadaOrganizada(value)
+                        setTimeout(carregarPresencasOrganizadas, 100)
+                      }}
+                      disabled={!turmaSelecionadaOrganizada}
+                    >
+                      <SelectTrigger id="etapa-organizada">
+                        <SelectValue placeholder="Selecione uma etapa" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(() => {
+                          if (!turmaSelecionadaOrganizada) return []
+                          
+                          const etapasDisponiveis = [...new Set(
+                            atividades
+                              .filter((atividade: any) => 
+                                atividade.turmaId === turmaSelecionadaOrganizada &&
+                                (user.role === 'ADM' || atividade.professorId === user.id)
+                              )
+                              .map((atividade: any) => atividade.etapa)
+                          )].sort((a, b) => a - b)
+
+                          return etapasDisponiveis.map((etapa: number) => (
+                            <SelectItem key={etapa} value={etapa.toString()}>
+                              Etapa {etapa}
+                            </SelectItem>
+                          ))
+                        })()}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div>
+                    <Label htmlFor="data-organizada" className="text-sm font-medium">
+                      Data da Chamada
+                    </Label>
+                    <Input
+                      id="data-organizada"
+                      type="date"
+                      value={dataChamadaOrganizada}
+                      onChange={(e) => {
+                        setDataChamadaOrganizada(e.target.value)
+                        setTimeout(carregarPresencasOrganizadas, 100)
+                      }}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {turmaSelecionadaOrganizada && etapaSelecionadaOrganizada && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5" />
+                    Alunos da {turmas.find((t: any) => t.id === turmaSelecionadaOrganizada)?.nome} - Etapa {etapaSelecionadaOrganizada}
+                  </CardTitle>
+                  <Badge variant="outline">
+                    {new Date(dataChamadaOrganizada).toLocaleDateString('pt-BR')}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {(() => {
+                  const atividadesDaTurma = getAtividadesPorTurmaEEtapa()
+                  const alunosDaTurma = getAlunosDaTurmaOrganizada()
+                  
+                  if (atividadesDaTurma.length === 0) {
+                    return (
+                      <div className="text-center py-8">
+                        <SquaresFour className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                        <p className="text-muted-foreground">
+                          Nenhuma atividade encontrada para esta turma e etapa
+                        </p>
+                      </div>
+                    )
+                  }
+                  
+                  if (alunosDaTurma.length === 0) {
+                    return (
+                      <div className="text-center py-8">
+                        <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                        <p className="text-muted-foreground">
+                          Nenhum aluno encontrado nesta turma
+                        </p>
+                      </div>
+                    )
+                  }
+                  
+                  return (
+                    <div className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {atividadesDaTurma.map((atividade: any) => (
+                          <Card key={atividade.id} className="border-2">
+                            <CardHeader className="pb-3">
+                              <div className="flex items-center justify-between">
+                                <CardTitle className="text-sm">{atividade.nome}</CardTitle>
+                                <div className="flex gap-1">
+                                  <Badge variant="secondary" className="text-xs">
+                                    {atividade.tipo}
+                                  </Badge>
+                                  <Badge variant="default" className="text-xs bg-blue-100 text-blue-700">
+                                    Etapa {atividade.etapa}
+                                  </Badge>
+                                </div>
+                              </div>
+                            </CardHeader>
+                            <CardContent className="pt-0">
+                              <div className="space-y-2 max-h-64 overflow-y-auto">
+                                {alunosDaTurma.map((aluno: any) => {
+                                  const registroExistente = getRegistroExistente(aluno.id, atividade.id)
+                                  const presente = presencasOrganizadas[aluno.id]?.[atividade.id] ?? registroExistente?.presente ?? false
+                                  const editando = editandoAluno?.alunoId === aluno.id && editandoAluno?.atividadeId === atividade.id
+                                  
+                                  return (
+                                    <div
+                                      key={`${aluno.id}-${atividade.id}`}
+                                      className={`flex items-center justify-between p-2 rounded border ${
+                                        presente ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
+                                      } ${editando ? 'ring-2 ring-primary' : ''}`}
+                                    >
+                                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                                        {editando ? (
+                                          <Checkbox
+                                            checked={presente}
+                                            onCheckedChange={(checked) => 
+                                              handlePresencaOrganizadaChange(aluno.id, atividade.id, checked as boolean)
+                                            }
+                                            className="h-4 w-4"
+                                          />
+                                        ) : (
+                                          presente ? (
+                                            <CheckCircle className="h-4 w-4 text-green-600" />
+                                          ) : (
+                                            <XCircle className="h-4 w-4 text-red-600" />
+                                          )
+                                        )}
+                                        <span className="text-xs truncate">{aluno.nome}</span>
+                                      </div>
+                                      
+                                      <div className="flex items-center gap-1">
+                                        {editando ? (
+                                          <>
+                                            <Button
+                                              size="sm"
+                                              variant="outline"
+                                              onClick={() => handleSalvarPresencaOrganizada(aluno.id, atividade.id)}
+                                              className="h-6 w-6 p-0"
+                                            >
+                                              <Save className="h-3 w-3" />
+                                            </Button>
+                                            <Button
+                                              size="sm"
+                                              variant="outline"
+                                              onClick={() => setEditandoAluno(null)}
+                                              className="h-6 w-6 p-0"
+                                            >
+                                              <XCircle className="h-3 w-3" />
+                                            </Button>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Button
+                                              size="sm"
+                                              variant="outline"
+                                              onClick={() => {
+                                                setEditandoAluno({ alunoId: aluno.id, atividadeId: atividade.id })
+                                                setPresencasOrganizadas(prev => ({
+                                                  ...prev,
+                                                  [aluno.id]: {
+                                                    ...prev[aluno.id],
+                                                    [atividade.id]: presente
+                                                  }
+                                                }))
+                                              }}
+                                              className="h-6 w-6 p-0"
+                                            >
+                                              <Edit className="h-3 w-3" />
+                                            </Button>
+                                            {registroExistente && (
+                                              <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => handleDeletarRegistroOrganizado(aluno.id, atividade.id)}
+                                                className="h-6 w-6 p-0 text-destructive hover:text-destructive"
+                                              >
+                                                <Trash className="h-3 w-3" />
+                                              </Button>
+                                            )}
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })()}
+              </CardContent>
+            </Card>
+          )}
+
+          {!turmaSelecionadaOrganizada && (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <SquaresFour className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground text-center">
+                  Selecione uma turma e etapa para visualizar os alunos organizadamente
+                </p>
+                <p className="text-sm text-muted-foreground mt-2">
+                  Você poderá marcar presença/ausência diretamente para cada aluno em cada atividade
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
