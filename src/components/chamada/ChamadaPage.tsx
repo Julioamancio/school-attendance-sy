@@ -33,10 +33,17 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [salvando, setSalvando] = useState(false)
   const [isChamadaLoteOpen, setIsChamadaLoteOpen] = useState(false)
   const [isHistoricoOpen, setIsHistoricoOpen] = useState(false)
+  const [isChamadaAleatoriaOpen, setIsChamadaAleatoriaOpen] = useState(false)
   const [turmaSelecionadaLote, setTurmaSelecionadaLote] = useState('')
   const [alunosSelecionados, setAlunosSelecionados] = useState<string[]>([])
   const [dataChamada, setDataChamada] = useState(new Date().toISOString().split('T')[0])
   const [etapasSelecionadasLote, setEtapasSelecionadasLote] = useState<number[]>([])
+  
+  // Estados para chamada aleatória específica
+  const [turmaSelecionadaAleatoria, setTurmaSelecionadaAleatoria] = useState('')
+  const [etapaSelecionadaAleatoria, setEtapaSelecionadaAleatoria] = useState('')
+  const [atividadeSelecionadaAleatoria, setAtividadeSelecionadaAleatoria] = useState('')
+  const [dataChamadaAleatoria, setDataChamadaAleatoria] = useState(new Date().toISOString().split('T')[0])
   
   // Estados para a visualização organizada
   const [turmaSelecionadaOrganizada, setTurmaSelecionadaOrganizada] = useState('')
@@ -445,8 +452,74 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }
   }
 
+  const handleChamadaAleatoriaEspecifica = () => {
+    if (!turmaSelecionadaAleatoria || !etapaSelecionadaAleatoria || !atividadeSelecionadaAleatoria) {
+      toast.error('Selecione turma, etapa e atividade')
+      return
+    }
+
+    const atividade = atividades.find((a: any) => a.id === atividadeSelecionadaAleatoria)
+    if (!atividade) {
+      toast.error('Atividade não encontrada')
+      return
+    }
+
+    const alunosDaTurma = alunos.filter((aluno: any) => aluno.turmaId === turmaSelecionadaAleatoria)
+    if (alunosDaTurma.length === 0) {
+      toast.error('Nenhum aluno encontrado na turma')
+      return
+    }
+
+    // Gerar presença aleatória 80%
+    const alunosIds = alunosDaTurma.map((aluno: any) => aluno.id)
+    const presencasAleatorias = selecionarAlunosAleatorios(alunosIds, turmaSelecionadaAleatoria)
+
+    // Criar registros
+    const novosRegistros: RegistroPresenca[] = alunosDaTurma.map((aluno: any) => ({
+      id: `${atividadeSelecionadaAleatoria}-${aluno.id}-${Date.now()}-aleatorio-especifico`,
+      atividadeId: atividadeSelecionadaAleatoria,
+      alunoId: aluno.id,
+      presente: presencasAleatorias[aluno.id] || false,
+      data: dataChamadaAleatoria,
+      professorId: user.id
+    }))
+
+    // Remover registros existentes desta atividade para esta data
+    const registrosFiltrados = registros.filter((registro) => 
+      !(registro.atividadeId === atividadeSelecionadaAleatoria && registro.data === dataChamadaAleatoria)
+    )
+
+    setRegistros([...registrosFiltrados, ...novosRegistros])
+
+    // Se for atividade de participação, calcular pontos
+    if (atividade.tipo === 'Participação') {
+      const novosResultados = calcularResultadosAtividade(
+        atividade,
+        novosRegistros,
+        alunosIds
+      )
+      
+      setResultadosParticipacao((currentResults: any[]) => {
+        const resultadosFiltrados = currentResults.filter((r: any) => 
+          !(r.atividadeId === atividadeSelecionadaAleatoria && r.data === dataChamadaAleatoria)
+        )
+        return [...resultadosFiltrados, ...novosResultados]
+      })
+    }
+
+    const quantidadePresentes = Object.values(presencasAleatorias).filter(Boolean).length
+    const porcentagemPresentes = Math.round((quantidadePresentes / alunosDaTurma.length) * 100)
+    const dataFormatada = new Date(dataChamadaAleatoria).toLocaleDateString('pt-BR')
+    
+    setIsChamadaAleatoriaOpen(false)
+    setTurmaSelecionadaAleatoria('')
+    setEtapaSelecionadaAleatoria('')
+    setAtividadeSelecionadaAleatoria('')
+    
+    toast.success(`Chamada aleatória 80% realizada para ${atividade.nome} em ${dataFormatada}! ${quantidadePresentes}/${alunosDaTurma.length} presentes (${porcentagemPresentes}%)`)
+  }
+
   const handleChamadaLoteAleatoria = () => {
-    if (!turmaSelecionadaLote) {
       toast.error('Selecione uma turma')
       return
     }
@@ -768,7 +841,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         <div>
           <h1 className="text-3xl font-bold text-foreground">Lançamento de Chamada</h1>
           <div className="flex items-center gap-3 mt-2">
-            <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
+            <p className="text-muted-foreground">Registre a presença dos alunos nas atividades - Use "Chamada 80% Específica" para controle detalhado</p>
             <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 border border-blue-200 rounded-lg">
               <Calendar className="h-4 w-4 text-blue-600" />
               <span className="text-sm font-medium text-blue-700 capitalize">{dataAtual}</span>
@@ -784,6 +857,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               <p className="text-xs text-orange-600">
                 O sistema está monitorando as ausências para garantir distribuição justa entre os alunos. 
                 {Object.keys(historicoAusencias).length} aluno(s) já têm registro de ausências aleatórias.
+                Use a "Chamada 80% Específica" para controle preciso por atividade.
               </p>
             </div>
           )}
@@ -1070,6 +1144,196 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                       disabled={!turmaSelecionadaLote || etapasSelecionadasLote.length === 0}
                     >
                       Executar Chamada em Lote
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={isChamadaAleatoriaOpen} onOpenChange={setIsChamadaAleatoriaOpen}>
+              <DialogTrigger asChild>
+                <Button variant="secondary">
+                  <Shuffle className="mr-2 h-4 w-4" />
+                  Chamada 80% Específica
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Chamada Aleatória 80% - Específica</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm font-medium">Selecione a turma:</label>
+                      <Select value={turmaSelecionadaAleatoria} onValueChange={(value) => {
+                        setTurmaSelecionadaAleatoria(value)
+                        setEtapaSelecionadaAleatoria('')
+                        setAtividadeSelecionadaAleatoria('')
+                      }}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Escolha uma turma" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {turmas.filter((turma: any) => {
+                            return atividades.some((atividade: any) => 
+                              atividade.turmaId === turma.id &&
+                              (user.role === 'ADM' || atividade.professorId === user.id)
+                            )
+                          }).map((turma: any) => (
+                            <SelectItem key={turma.id} value={turma.id}>
+                              {turma.nome}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <label className="text-sm font-medium">Selecione a etapa:</label>
+                      <Select 
+                        value={etapaSelecionadaAleatoria} 
+                        onValueChange={(value) => {
+                          setEtapaSelecionadaAleatoria(value)
+                          setAtividadeSelecionadaAleatoria('')
+                        }}
+                        disabled={!turmaSelecionadaAleatoria}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Escolha uma etapa" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(() => {
+                            if (!turmaSelecionadaAleatoria) return []
+                            
+                            const etapasDisponiveis = [...new Set(
+                              atividades
+                                .filter((atividade: any) => 
+                                  atividade.turmaId === turmaSelecionadaAleatoria &&
+                                  (user.role === 'ADM' || atividade.professorId === user.id)
+                                )
+                                .map((atividade: any) => atividade.etapa)
+                            )].sort((a, b) => a - b)
+
+                            return etapasDisponiveis.map((etapa: number) => (
+                              <SelectItem key={etapa} value={etapa.toString()}>
+                                Etapa {etapa}
+                              </SelectItem>
+                            ))
+                          })()}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium">Selecione a atividade:</label>
+                    <Select 
+                      value={atividadeSelecionadaAleatoria} 
+                      onValueChange={setAtividadeSelecionadaAleatoria}
+                      disabled={!etapaSelecionadaAleatoria}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Escolha uma atividade" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(() => {
+                          if (!turmaSelecionadaAleatoria || !etapaSelecionadaAleatoria) return []
+                          
+                          const atividadesDisponiveis = atividades.filter((atividade: any) => 
+                            atividade.turmaId === turmaSelecionadaAleatoria &&
+                            atividade.etapa === parseInt(etapaSelecionadaAleatoria) &&
+                            (user.role === 'ADM' || atividade.professorId === user.id)
+                          )
+
+                          return atividadesDisponiveis.map((atividade: any) => (
+                            <SelectItem key={atividade.id} value={atividade.id}>
+                              <div className="flex items-center gap-2">
+                                <span>{atividade.nome}</span>
+                                <Badge variant="secondary" className="text-xs">
+                                  {atividade.tipo}
+                                </Badge>
+                              </div>
+                            </SelectItem>
+                          ))
+                        })()}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium">Data da chamada:</label>
+                    <Input
+                      type="date"
+                      value={dataChamadaAleatoria}
+                      onChange={(e) => setDataChamadaAleatoria(e.target.value)}
+                      className="w-full"
+                    />
+                  </div>
+
+                  {turmaSelecionadaAleatoria && etapaSelecionadaAleatoria && atividadeSelecionadaAleatoria && (
+                    <div className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Shuffle className="h-4 w-4 text-orange-600" />
+                        <span className="text-sm font-medium text-orange-700">Resumo da Chamada</span>
+                      </div>
+                      <div className="space-y-1 text-sm text-orange-600">
+                        {(() => {
+                          const turma = turmas.find((t: any) => t.id === turmaSelecionadaAleatoria)
+                          const atividade = atividades.find((a: any) => a.id === atividadeSelecionadaAleatoria)
+                          const totalAlunos = alunos.filter((a: any) => a.turmaId === turmaSelecionadaAleatoria).length
+                          const dataFormatada = new Date(dataChamadaAleatoria).toLocaleDateString('pt-BR')
+                          
+                          return (
+                            <>
+                              <p><strong>Turma:</strong> {turma?.nome}</p>
+                              <p><strong>Etapa:</strong> {etapaSelecionadaAleatoria}</p>
+                              <p><strong>Atividade:</strong> {atividade?.nome} ({atividade?.tipo})</p>
+                              <p><strong>Data:</strong> {dataFormatada}</p>
+                              <p><strong>Alunos:</strong> {totalAlunos} (aproximadamente {Math.ceil(totalAlunos * 0.8)} presentes)</p>
+                            </>
+                          )
+                        })()}
+                      </div>
+                    </div>
+                  )}
+                  
+                  <div className="p-4 bg-muted rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Shuffle className="h-4 w-4 text-orange-600" />
+                      <span className="text-sm font-medium">Como funciona a Chamada 80%</span>
+                    </div>
+                    <div className="space-y-2 text-sm text-muted-foreground">
+                      <p>
+                        • <strong>80% dos alunos</strong> serão marcados como presentes automaticamente
+                      </p>
+                      <p>
+                        • <strong>Distribuição equilibrada:</strong> evita que os mesmos alunos sempre faltem
+                      </p>
+                      <p>
+                        • <strong>Histórico inteligente:</strong> prioriza alunos que tiveram menos ausências
+                      </p>
+                      <p>
+                        • <strong>Uma atividade por vez:</strong> permite controle preciso sobre período e etapa
+                      </p>
+                    </div>
+                  </div>
+                  
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" onClick={() => {
+                      setIsChamadaAleatoriaOpen(false)
+                      setTurmaSelecionadaAleatoria('')
+                      setEtapaSelecionadaAleatoria('')
+                      setAtividadeSelecionadaAleatoria('')
+                    }}>
+                      Cancelar
+                    </Button>
+                    <Button 
+                      onClick={handleChamadaAleatoriaEspecifica}
+                      disabled={!turmaSelecionadaAleatoria || !etapaSelecionadaAleatoria || !atividadeSelecionadaAleatoria}
+                      variant="secondary"
+                    >
+                      <Shuffle className="mr-2 h-4 w-4" />
+                      Gerar Chamada 80%
                     </Button>
                   </div>
                 </div>
