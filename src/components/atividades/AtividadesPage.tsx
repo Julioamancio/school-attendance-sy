@@ -365,20 +365,6 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                 </Button>
               </div>
             </form>
-                  onChange={(e) => setFormData({ ...formData, pontosMaximos: parseInt(e.target.value) })}
-                  required
-                />
-              </div>
-              
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  {editingAtividade ? 'Atualizar' : 'Criar'}
-                </Button>
-              </div>
-            </form>
           </DialogContent>
         </Dialog>
       </div>
@@ -395,17 +381,14 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {filteredAtividades.map((atividade) => {
-          const dataFormatada = new Date(atividade.data).toLocaleDateString('pt-BR')
-          const porcentagemConclusao = (atividade.aulasNecessarias / atividade.aulasPrevistas) * 100
-          
           return (
             <Card key={atividade.id}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-lg">{atividade.nome}</CardTitle>
                   <Badge variant={
-                    atividade.tipo === 'Prova' ? 'default' :
-                    atividade.tipo === 'Trabalho' ? 'secondary' :
+                    atividade.tipo === 'Comum' ? 'default' :
+                    atividade.tipo === 'Participação' ? 'secondary' :
                     'outline'
                   }>
                     {atividade.tipo}
@@ -421,27 +404,25 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                   
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm">{dataFormatada}</span>
+                    <span className="text-sm">
+                      {new Date(atividade.dataInicio).toLocaleDateString('pt-BR')} - {new Date(atividade.dataFim).toLocaleDateString('pt-BR')}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs bg-muted px-2 py-1 rounded">
+                      {atividade.etapa}ª Etapa
+                    </span>
+                    <span className="text-xs bg-muted px-2 py-1 rounded">
+                      {atividade.diaSemana}s
+                    </span>
                   </div>
                   
                   <div className="flex items-center gap-2">
                     <Clock className="h-4 w-4 text-muted-foreground" />
                     <span className="text-sm">
-                      {atividade.aulasNecessarias}/{atividade.aulasPrevistas} aulas
+                      {atividade.quantidadeAulas} aulas
                     </span>
-                  </div>
-                  
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-sm">
-                      <span>Progresso esperado:</span>
-                      <span>{porcentagemConclusao.toFixed(0)}%</span>
-                    </div>
-                    <div className="w-full bg-muted rounded-full h-2">
-                      <div 
-                        className="bg-primary h-2 rounded-full transition-all duration-300"
-                        style={{ width: `${Math.min(porcentagemConclusao, 100)}%` }}
-                      />
-                    </div>
                   </div>
                   
                   {atividade.descricao && (
@@ -454,6 +435,12 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                     <span className="text-muted-foreground">Pontos máximos:</span>
                     <Badge variant="outline">{atividade.pontosMaximos}</Badge>
                   </div>
+
+                  {atividade.tipo === 'Participação' && (
+                    <div className="p-2 bg-blue-50 border border-blue-200 rounded text-xs text-blue-700">
+                      <strong>Atividade de Participação:</strong> Pontos calculados automaticamente baseados na presença
+                    </div>
+                  )}
                 </div>
                 
                 <div className="flex gap-2">

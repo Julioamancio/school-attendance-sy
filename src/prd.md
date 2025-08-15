@@ -1,12 +1,13 @@
-# PRD - CSA Chamada - Sistema de Presença Escolar
+# PRD - CSA Chamada - Sistema de Presença Escolar com Participação Automática
 
 ## Core Purpose & Success
 
-**Mission Statement**: CSA Chamada é um sistema web completo de gestão de presença escolar que permite administradores e professores registrarem e acompanharem a frequência dos alunos de forma eficiente e intuitiva.
+**Mission Statement**: CSA Chamada é um sistema web completo de gestão de presença escolar que permite administradores e professores registrarem e acompanharem a frequência dos alunos, com cálculo automático de pontuação por participação baseado na presença.
 
 **Success Indicators**: 
 - Redução do tempo gasto para fazer chamadas em 70%
 - Eliminação de erros manuais no registro de presença
+- Cálculo automático de pontuação por participação baseado na frequência
 - Acompanhamento em tempo real da frequência dos alunos
 - Interface intuitiva que não requer treinamento extensivo
 
@@ -14,23 +15,25 @@
 
 ## Project Classification & Approach
 
-**Complexity Level**: Light Application (múltiplas funcionalidades com estado básico)
+**Complexity Level**: Light Application (múltiplas funcionalidades com estado básico e cálculos automáticos)
 
-**Primary User Activity**: Acting (registrar presença) e Monitoring (acompanhar resultados)
+**Primary User Activity**: Acting (registrar presença) e Monitoring (acompanhar resultados automáticos)
 
 ## Thought Process for Feature Selection
 
-**Core Problem Analysis**: Escolas precisam de uma forma digital, rápida e confiável para registrar e acompanhar a presença dos alunos, substituindo métodos manuais propensos a erros.
+**Core Problem Analysis**: Escolas precisam de uma forma digital, rápida e confiável para registrar e acompanhar a presença dos alunos, com cálculo automático de pontuação por participação, substituindo métodos manuais propensos a erros.
 
-**User Context**: Professores usarão o sistema no início das aulas para registrar presença. Administradores usarão para configurar o sistema e acompanhar relatórios.
+**User Context**: Professores usarão o sistema no início das aulas para registrar presença e ver automaticamente a pontuação calculada. Administradores usarão para configurar o sistema e acompanhar relatórios detalhados.
 
 **Critical Path**: 
-1. Login → Dashboard → Seleção de Atividade → Registro de Chamada → Confirmação
-2. Login → Configuração de Turmas/Alunos → Criação de Atividades
+1. Login → Dashboard → Seleção de Atividade → Registro de Chamada → Cálculo Automático de Pontos → Confirmação
+2. Login → Configuração de Turmas/Alunos → Criação de Atividades de Participação
+3. Login → Visualização de Resultados Automáticos por Participação
 
 **Key Moments**: 
-- Momento do registro da chamada (deve ser rápido e intuitivo)
-- Visualização dos resultados e frequência
+- Momento do registro da chamada com visualização imediata dos pontos calculados
+- Criação de atividades de participação com cálculo automático
+- Visualização dos resultados e frequência com pontuação por participação
 - Importação em massa de alunos
 
 ## Essential Features
@@ -50,15 +53,20 @@
 - **Propósito**: Manter base de dados atualizada de estudantes
 - **Critério de Sucesso**: Importação em massa funcionando corretamente
 
-### Sistema de Chamada
-- **Funcionalidade**: Registro de presença com cálculo automático de pontuação
-- **Propósito**: Core do sistema - registrar presença de forma eficiente
-- **Critério de Sucesso**: Chamada completada em menos de 2 minutos por turma
+### Gestão de Atividades com Participação Automática
+- **Funcionalidade**: CRUD de atividades com dois tipos: Comum (pontuação manual) e Participação (pontuação automática baseada na presença)
+- **Propósito**: Permitir criação de atividades que calculam pontos automaticamente baseado na frequência
+- **Critério de Sucesso**: Atividades de participação calculam pontos automaticamente e em tempo real
 
-### Relatórios e Resultados
-- **Funcionalidade**: Visualização de frequência e performance dos alunos
-- **Propósito**: Permitir acompanhamento e tomada de decisões
-- **Critério de Sucesso**: Dados apresentados de forma clara e precisa
+### Sistema de Chamada com Cálculo Automático
+- **Funcionalidade**: Registro de presença com cálculo automático de pontuação para atividades de participação
+- **Propósito**: Core do sistema - registrar presença e calcular pontos automaticamente
+- **Critério de Sucesso**: Chamada completada em menos de 2 minutos por turma com pontos calculados automaticamente
+
+### Relatórios e Resultados Automáticos
+- **Funcionalidade**: Visualização de frequência, performance dos alunos e pontuação automática por participação
+- **Propósito**: Permitir acompanhamento detalhado da pontuação automática e tomada de decisões
+- **Critério de Sucesso**: Dados de participação apresentados de forma clara com cálculos precisos
 
 ## Design Direction
 
