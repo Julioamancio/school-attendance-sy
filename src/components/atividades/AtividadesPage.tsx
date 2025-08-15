@@ -8,8 +8,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, ClipboardText, Calendar, Clock } from '@phosphor-icons/react'
+import { Plus, Pencil, Trash2, ClipboardText, Calendar, Clock, Copy, TrashSimple } from '@phosphor-icons/react'
 import { User } from '../../App'
 
 interface AtividadesPageProps {
@@ -40,6 +41,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingAtividade, setEditingAtividade] = useState<Atividade | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
+  const [selectedAtividades, setSelectedAtividades] = useState<string[]>([])
 
   const [formData, setFormData] = useState({
     nome: '',
@@ -169,6 +171,49 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
     if (confirm('Tem certeza que deseja excluir esta atividade?')) {
       setAtividades((currentAtividades) => currentAtividades.filter((atividade) => atividade.id !== id))
       toast.success('Atividade excluída com sucesso!')
+    }
+  }
+
+  const handleDuplicate = (atividade: Atividade) => {
+    const novaAtividade: Atividade = {
+      ...atividade,
+      id: Date.now().toString(),
+      nome: `${atividade.nome} (Cópia)`
+    }
+    
+    setAtividades((currentAtividades) => [...currentAtividades, novaAtividade])
+    toast.success('Atividade duplicada com sucesso!')
+  }
+
+  const handleSelectAll = () => {
+    const currentFiltered = getFilteredAtividades()
+    if (selectedAtividades.length === currentFiltered.length) {
+      setSelectedAtividades([])
+    } else {
+      setSelectedAtividades(currentFiltered.map(a => a.id))
+    }
+  }
+
+  const handleSelectAtividade = (id: string) => {
+    setSelectedAtividades((current) => 
+      current.includes(id) 
+        ? current.filter(atividadeId => atividadeId !== id)
+        : [...current, id]
+    )
+  }
+
+  const handleDeleteSelected = () => {
+    if (selectedAtividades.length === 0) {
+      toast.error('Selecione pelo menos uma atividade para excluir')
+      return
+    }
+
+    if (confirm(`Tem certeza que deseja excluir ${selectedAtividades.length} atividade(s) selecionada(s)?`)) {
+      setAtividades((currentAtividades) => 
+        currentAtividades.filter((atividade) => !selectedAtividades.includes(atividade.id))
+      )
+      setSelectedAtividades([])
+      toast.success(`${selectedAtividades.length} atividade(s) excluída(s) com sucesso!`)
     }
   }
 
@@ -377,15 +422,44 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
+        
+        {filteredAtividades.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleSelectAll}
+              size="sm"
+            >
+              {selectedAtividades.length === filteredAtividades.length ? 'Desmarcar Todas' : 'Selecionar Todas'}
+            </Button>
+            
+            {selectedAtividades.length > 0 && (
+              <Button
+                variant="destructive"
+                onClick={handleDeleteSelected}
+                size="sm"
+              >
+                <TrashSimple className="mr-2 h-4 w-4" />
+                Excluir Selecionadas ({selectedAtividades.length})
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {filteredAtividades.map((atividade) => {
           return (
-            <Card key={atividade.id}>
+            <Card key={atividade.id} className={selectedAtividades.includes(atividade.id) ? 'ring-2 ring-primary' : ''}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">{atividade.nome}</CardTitle>
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      checked={selectedAtividades.includes(atividade.id)}
+                      onCheckedChange={() => handleSelectAtividade(atividade.id)}
+                    />
+                    <CardTitle className="text-lg">{atividade.nome}</CardTitle>
+                  </div>
                   <Badge variant={
                     atividade.tipo === 'Comum' ? 'default' :
                     atividade.tipo === 'Participação' ? 'secondary' :
@@ -453,6 +527,16 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                     <Pencil className="h-4 w-4 mr-1" />
                     Editar
                   </Button>
+                  
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDuplicate(atividade)}
+                    className="text-blue-600 hover:bg-blue-50"
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                  
                   <Button
                     variant="outline"
                     size="sm"

@@ -120,68 +120,7 @@ export function Dashboard({ user }: DashboardProps) {
         ))}
       </div>
 
-      {/* Quick Actions */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardText className="h-5 w-5" />
-              Atividades Recentes
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {atividadesDoUsuario.length > 0 ? (
-              <div className="space-y-2">
-                {atividadesDoUsuario.slice(0, 3).map((atividade: any, index: number) => (
-                  <div key={index} className="flex justify-between items-center p-2 rounded-lg bg-muted">
-                    <div>
-                      <p className="font-medium">{atividade.nome}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {atividade.turmaNome} - Etapa {atividade.etapa}
-                      </p>
-                    </div>
-                    <Badge variant="outline">{atividade.tipo}</Badge>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-muted-foreground text-center py-4">
-                Nenhuma atividade cadastrada
-              </p>
-            )}
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CheckSquare className="h-5 w-5" />
-              Atividades de Participação
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {proximasChamadas.length > 0 ? (
-              <div className="space-y-2">
-                {proximasChamadas.map((atividade: any, index: number) => (
-                  <div key={index} className="flex justify-between items-center p-2 rounded-lg bg-muted">
-                    <div>
-                      <p className="font-medium">{atividade.nome}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {atividade.turmaNome} - Etapa {atividade.etapa}
-                      </p>
-                    </div>
-                    <Badge>{atividade.pontosMaximos} pts</Badge>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-muted-foreground text-center py-4">
-                Nenhuma atividade de participação cadastrada
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
 
       {/* Role-specific content */}
       {user.role === 'PROFESSOR' && user.turmasVinculadas && user.turmasVinculadas.length > 0 && (
