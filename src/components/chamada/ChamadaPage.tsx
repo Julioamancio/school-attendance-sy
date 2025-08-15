@@ -6,6 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2, FileSpreadsheet } from '@phosphor-icons/react'
 import { User } from '../../App'
@@ -31,6 +33,8 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [isHistoricoOpen, setIsHistoricoOpen] = useState(false)
   const [turmaSelecionadaLote, setTurmaSelecionadaLote] = useState('')
   const [alunosSelecionados, setAlunosSelecionados] = useState<string[]>([])
+  const [dataChamada, setDataChamada] = useState(new Date().toISOString().split('T')[0])
+  const [etapasSelecionadasLote, setEtapasSelecionadasLote] = useState<number[]>([])
   
   const dataAtual = new Date().toLocaleDateString('pt-BR', {
     weekday: 'long',
@@ -57,16 +61,18 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
   const getRegistrosExistentes = () => {
     return registros.filter((registro) => 
-      registro.atividadeId === atividadeSelecionada
+      registro.atividadeId === atividadeSelecionada && 
+      registro.data === dataChamada
     )
   }
 
   const handleAtividadeChange = (atividadeId: string) => {
     setAtividadeSelecionada(atividadeId)
     
-    // Carregar presenças existentes
+    // Carregar presenças existentes para a data selecionada
     const registrosExistentes = registros.filter((registro) => 
-      registro.atividadeId === atividadeId
+      registro.atividadeId === atividadeId && 
+      registro.data === dataChamada
     )
     
     const presencasExistentes: Record<string, boolean> = {}
@@ -75,6 +81,25 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     })
     
     setPresencas(presencasExistentes)
+  }
+
+  const handleDataChange = (novaData: string) => {
+    setDataChamada(novaData)
+    
+    // Recarregar presenças para nova data se atividade estiver selecionada
+    if (atividadeSelecionada) {
+      const registrosExistentes = registros.filter((registro) => 
+        registro.atividadeId === atividadeSelecionada && 
+        registro.data === novaData
+      )
+      
+      const presencasExistentes: Record<string, boolean> = {}
+      registrosExistentes.forEach((registro) => {
+        presencasExistentes[registro.alunoId] = registro.presente
+      })
+      
+      setPresencas(presencasExistentes)
+    }
   }
 
   const handlePresencaChange = (alunoId: string, presente: boolean) => {
@@ -126,14 +151,21 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       return
     }
 
-    // Filtrar atividades da turma selecionada
+    if (etapasSelecionadasLote.length === 0) {
+      toast.error('Selecione pelo menos uma etapa')
+      return
+    }
+
+    // Filtrar atividades da turma selecionada e etapas selecionadas
     const atividadesDaTurma = atividades.filter((atividade: any) => 
       atividade.turmaId === turmaSelecionadaLote &&
+      etapasSelecionadasLote.includes(atividade.etapa) &&
       (user.role === 'ADM' || atividade.professorId === user.id)
     )
 
     console.log('Debug Chamada em Lote:', {
       turmaSelecionadaLote,
+      etapasSelecionadas: etapasSelecionadasLote,
       totalAtividades: atividades.length,
       atividadesDaTurma: atividadesDaTurma.length,
       atividades: atividades.map((a: any) => ({ nome: a.nome, turmaId: a.turmaId, tipo: a.tipo, etapa: a.etapa }))
@@ -141,7 +173,8 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
     if (atividadesDaTurma.length === 0) {
       const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome || 'turma selecionada'
-      toast.error(`Nenhuma atividade encontrada para a ${turmaNome}. Verifique se existem atividades cadastradas para esta turma.`)
+      const etapasTexto = etapasSelecionadasLote.map(e => `Etapa ${e}`).join(', ')
+      toast.error(`Nenhuma atividade encontrada para a ${turmaNome} nas ${etapasTexto}. Verifique se existem atividades cadastradas para esta turma e etapas.`)
       return
     }
 
@@ -157,14 +190,14 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         atividadeId: atividade.id,
         alunoId: aluno.id,
         presente: true, // Por padrão marca todos como presentes na chamada em lote
-        data: new Date().toISOString().split('T')[0],
+        data: dataChamada,
         professorId: user.id
       }))
 
       setRegistros((currentRegistros) => {
-        // Remove registros existentes desta atividade
+        // Remove registros existentes desta atividade para a data atual
         const registrosFiltrados = currentRegistros.filter((registro) => 
-          registro.atividadeId !== atividade.id
+          !(registro.atividadeId === atividade.id && registro.data === dataChamada)
         )
         return [...registrosFiltrados, ...novosRegistros]
       })
@@ -191,12 +224,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     })
 
     setIsChamadaLoteOpen(false)
+    setTurmaSelecionadaLote('')
+    setEtapasSelecionadasLote([])
+    
     const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome || 'turma'
+    const etapasTexto = etapasSelecionadasLote.map(e => `Etapa ${e}`).join(', ')
     
     if (pontosAtribuidos > 0) {
-      toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados e ${pontosAtribuidos} pontos de participação atribuídos para ${atividadesDaTurma.length} atividade(s) da ${turmaNome}`)
+      toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados e ${pontosAtribuidos} pontos de participação atribuídos para ${atividadesDaTurma.length} atividade(s) da ${turmaNome} (${etapasTexto})`)
     } else {
-      toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados para ${atividadesDaTurma.length} atividade(s) da ${turmaNome}`)
+      toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados para ${atividadesDaTurma.length} atividade(s) da ${turmaNome} (${etapasTexto})`)
     }
   }
 
@@ -209,9 +246,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     setSalvando(true)
     
     try {
-      // Remover registros existentes desta atividade
+      // Remover registros existentes desta atividade para esta data
       const registrosFiltrados = registros.filter((registro) => 
-        registro.atividadeId !== atividadeSelecionada
+        !(registro.atividadeId === atividadeSelecionada && registro.data === dataChamada)
       )
       
       // Criar novos registros
@@ -221,7 +258,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         atividadeId: atividadeSelecionada,
         alunoId: aluno.id,
         presente: presencas[aluno.id] || false,
-        data: new Date().toISOString().split('T')[0],
+        data: dataChamada,
         professorId: user.id
       }))
       
@@ -247,11 +284,13 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         
         const alunosComPontos = novosResultados.filter((r: any) => r.pontosCalculados > 0).length
         const totalPresentes = Object.values(presencas).filter(Boolean).length
-        toast.success(`Chamada salva! ${totalPresentes}/${alunosDaTurma.length} presentes. ${alunosComPontos} aluno(s) receberam pontos de participação.`)
+        const dataFormatada = new Date(dataChamada).toLocaleDateString('pt-BR')
+        toast.success(`Chamada salva para ${dataFormatada}! ${totalPresentes}/${alunosDaTurma.length} presentes. ${alunosComPontos} aluno(s) receberam pontos de participação (Etapa ${atividadeAtual.etapa}).`)
       } else {
         const totalPresentes = Object.values(presencas).filter(Boolean).length
         const totalAlunos = alunosDaTurma.length
-        toast.success(`Chamada salva! ${totalPresentes}/${totalAlunos} alunos presentes`)
+        const dataFormatada = new Date(dataChamada).toLocaleDateString('pt-BR')
+        toast.success(`Chamada salva para ${dataFormatada}! ${totalPresentes}/${totalAlunos} alunos presentes (Etapa ${atividadeAtual?.etapa})`)
       }
     } catch (error) {
       toast.error('Erro ao salvar chamada')
@@ -280,8 +319,8 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       registro.alunoId === alunoId && registro.atividadeId === atividadeSelecionada
     )
     
-    // Contar presenças existentes + presença atual se marcada
-    const presencasExistentes = registrosAluno.filter(r => r.presente).length
+    // Contar presenças existentes para outras datas + presença atual se marcada para a data atual
+    const presencasExistentes = registrosAluno.filter(r => r.presente && r.data !== dataChamada).length
     const totalPresencas = presente ? presencasExistentes + 1 : presencasExistentes
     
     // Simular cálculo para mostrar preview
@@ -293,7 +332,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           atividadeId: atividadeSelecionada,
           alunoId,
           presente: true,
-          data: new Date().toISOString().split('T')[0],
+          data: dataChamada,
           professorId: user.id
         }] : [])
       ])
@@ -558,8 +597,58 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 {turmaSelecionadaLote && (
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">Selecione as etapas:</label>
+                    <div className="space-y-2">
+                      {(() => {
+                        // Obter etapas disponíveis para a turma selecionada
+                        const etapasDisponiveis = [...new Set(
+                          atividades
+                            .filter((atividade: any) => 
+                              atividade.turmaId === turmaSelecionadaLote &&
+                              (user.role === 'ADM' || atividade.professorId === user.id)
+                            )
+                            .map((atividade: any) => atividade.etapa)
+                        )].sort((a, b) => a - b)
+
+                        if (etapasDisponiveis.length === 0) {
+                          return (
+                            <p className="text-sm text-red-600">
+                              Nenhuma etapa disponível para esta turma
+                            </p>
+                          )
+                        }
+
+                        return etapasDisponiveis.map((etapa: number) => (
+                          <label key={etapa} className="flex items-center gap-2 cursor-pointer">
+                            <Checkbox
+                              checked={etapasSelecionadasLote.includes(etapa)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  setEtapasSelecionadasLote(prev => [...prev, etapa].sort((a, b) => a - b))
+                                } else {
+                                  setEtapasSelecionadasLote(prev => prev.filter(e => e !== etapa))
+                                }
+                              }}
+                            />
+                            <span className="text-sm">Etapa {etapa}</span>
+                            <Badge variant="outline" className="text-xs">
+                              {atividades.filter((a: any) => 
+                                a.turmaId === turmaSelecionadaLote && 
+                                a.etapa === etapa &&
+                                (user.role === 'ADM' || a.professorId === user.id)
+                              ).length} atividades
+                            </Badge>
+                          </label>
+                        ))
+                      })()}
+                    </div>
+                  </div>
+                )}
+                
+                {turmaSelecionadaLote && etapasSelecionadasLote.length > 0 && (
                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
                       <Users className="h-4 w-4 text-blue-600" />
@@ -569,14 +658,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                       {(() => {
                         const atividadesTurma = atividades.filter((atividade: any) => 
                           atividade.turmaId === turmaSelecionadaLote &&
+                          etapasSelecionadasLote.includes(atividade.etapa) &&
                           (user.role === 'ADM' || atividade.professorId === user.id)
                         )
                         const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome
+                        const etapasTexto = etapasSelecionadasLote.map(e => `Etapa ${e}`).join(', ')
                         
                         if (atividadesTurma.length === 0) {
                           return (
                             <p className="text-sm text-red-600">
-                              Nenhuma atividade encontrada na {turmaNome}
+                              Nenhuma atividade encontrada na {turmaNome} para as etapas selecionadas
                             </p>
                           )
                         }
@@ -584,7 +675,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                         return (
                           <>
                             <p className="text-sm text-blue-600">
-                              <strong>{atividadesTurma.length} atividade(s)</strong> serão processadas na {turmaNome}
+                              <strong>{atividadesTurma.length} atividade(s)</strong> serão processadas na {turmaNome} ({etapasTexto})
                             </p>
                             <div className="text-xs text-blue-500 space-y-1">
                               {atividadesTurma.map((atividade: any) => (
@@ -611,19 +702,26 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 <div className="p-4 bg-muted rounded-lg">
                   <div className="flex items-center gap-2 mb-2">
                     <Zap className="h-4 w-4 text-blue-600" />
-                    <span className="text-sm font-medium">Chamada Automática por Turma</span>
+                    <span className="text-sm font-medium">Chamada Automática por Turma e Etapas</span>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    Esta opção marcará presença para todos os alunos em todas as atividades da turma selecionada. 
+                    Esta opção marcará presença para todos os alunos em todas as atividades das etapas selecionadas da turma escolhida. 
                     Para atividades de participação, os pontos serão calculados automaticamente.
                   </p>
                 </div>
                 
                 <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => setIsChamadaLoteOpen(false)}>
+                  <Button variant="outline" onClick={() => {
+                    setIsChamadaLoteOpen(false)
+                    setTurmaSelecionadaLote('')
+                    setEtapasSelecionadasLote([])
+                  }}>
                     Cancelar
                   </Button>
-                  <Button onClick={handleChamadaLote}>
+                  <Button 
+                    onClick={handleChamadaLote}
+                    disabled={!turmaSelecionadaLote || etapasSelecionadasLote.length === 0}
+                  >
                     Executar Chamada em Lote
                   </Button>
                 </div>
@@ -648,25 +746,47 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <Select value={atividadeSelecionada} onValueChange={handleAtividadeChange}>
-            <SelectTrigger>
-              <SelectValue placeholder="Selecione uma atividade para lançar a chamada" />
-            </SelectTrigger>
-            <SelectContent>
-              {atividadesDisponiveis.map((atividade: any) => (
-                <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
-                  <div className="flex items-center gap-2">
-                    <span>{atividade.nome}</span>
-                    <Badge variant="outline">{atividade.turmaNome}</Badge>
-                    <Badge variant="secondary">{atividade.tipo}</Badge>
-                    <Badge variant="default" className="bg-blue-100 text-blue-700 hover:bg-blue-200">
-                      Etapa {atividade.etapa}
-                    </Badge>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="atividade-select" className="text-sm font-medium">
+                  Selecionar Atividade
+                </Label>
+                <Select value={atividadeSelecionada} onValueChange={handleAtividadeChange}>
+                  <SelectTrigger id="atividade-select">
+                    <SelectValue placeholder="Selecione uma atividade para lançar a chamada" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {atividadesDisponiveis.map((atividade: any) => (
+                      <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
+                        <div className="flex items-center gap-2">
+                          <span>{atividade.nome}</span>
+                          <Badge variant="outline">{atividade.turmaNome}</Badge>
+                          <Badge variant="secondary">{atividade.tipo}</Badge>
+                          <Badge variant="default" className="bg-blue-100 text-blue-700 hover:bg-blue-200">
+                            Etapa {atividade.etapa}
+                          </Badge>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div>
+                <Label htmlFor="data-chamada" className="text-sm font-medium">
+                  Data da Chamada
+                </Label>
+                <Input
+                  id="data-chamada"
+                  type="date"
+                  value={dataChamada}
+                  onChange={(e) => handleDataChange(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+            </div>
+          </div>
           
           {atividadeAtual && (
             <div className="mt-4 p-4 bg-muted rounded-lg">
@@ -720,7 +840,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 {jaTemRegistros && (
                   <Badge variant="outline" className="text-xs">
                     <Clock className="h-3 w-3 mr-1" />
-                    Já registrado
+                    Já registrado para {new Date(dataChamada).toLocaleDateString('pt-BR')}
                   </Badge>
                 )}
                 {alunosSelecionados.length > 0 && (
