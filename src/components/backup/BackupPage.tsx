@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { toast } from 'sonner'
-  Download, 
-  Database, 
-  Users, 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { 
   Download, 
@@ -14,59 +13,60 @@ import {
   Calendar, 
   Users, 
   BookOpen, 
-  profes
   FileSpreadsheet,
-  resulta
   Archive,
-  CloudDownload
+  CloudDownload,
+  Clock
 } from '@phosphor-icons/react'
 import { User } from '../../App'
 
 interface BackupPageProps {
   user: User
- 
+}
 
 interface BackupData {
   turmas: any[]
   professores: any[]
   alunos: any[]
-      professores,
-      atividades,
-      resultados,
-      timestamp: new
-    }
+  atividades: any[]
+  chamadas: any[]
+  resultados: any[]
+  configuracoes: any[]
+  timestamp: string
+  version: string
+}
 
- 
-
-
-    if (selectedTurma && selectedTurma
-      filteredAtividades = atividades.filter((at
-      const atividadeIds = filteredAti
-        atividadeIds.includes(chamada.atividad
-    }
-    // Filtrar por atividades selecionadas
-      filteredChamadas = filteredChamadas.filter((ch
+export function BackupPage({ user }: BackupPageProps) {
+  const [turmas] = useKV<any[]>('turmas', [])
+  const [professores] = useKV<any[]>('professores', [])
+  const [alunos] = useKV<any[]>('alunos', [])
+  const [atividades] = useKV<any[]>('atividades', [])
+  const [chamadas] = useKV<any[]>('chamadas', [])
+  const [resultados] = useKV<any[]>('resultados', [])
+  const [configuracoes] = useKV<any[]>('configuracoes', [])
   
+  const [exportType, setExportType] = useState<'attendance' | 'results' | 'complete'>('attendance')
+  const [selectedTurma, setSelectedTurma] = useState('')
+  const [selectedActivities, setSelectedActivities] = useState<string[]>([])
+  const [dateRange, setDateRange] = useState({
+    start: '',
+    end: ''
+  })
+  const [isExporting, setIsExporting] = useState(false)
 
-    if (dateRange.start && dateRange.end) {
-        const chamadaDate = new Date(chamada.data)
-        const endDate = new Date(dateRange.end)
-      })
-
-
-      filteredAtividades
-  }
-  // Exporta
-    const { f
-    if (exportType
-      const e
-        const ati
-        
+  // Gerar backup completo
+  const generateFullBackup = (): BackupData => {
+    return {
+      turmas,
+      professores,
+      alunos,
+      atividades,
+      chamadas,
       resultados,
       configuracoes,
       timestamp: new Date().toISOString(),
       version: '1.0.0'
-     
+    }
   }
 
   // Filtrar dados por turma e período
@@ -79,7 +79,6 @@ interface BackupData {
     if (selectedTurma) {
       filteredAlunos = alunos.filter((aluno: any) => aluno.turmaId === selectedTurma)
       filteredAtividades = atividades.filter((atividade: any) => atividade.turmaId === selectedTurma)
-    }
       const atividadeIds = filteredAtividades.map((a: any) => a.id)
       filteredChamadas = chamadas.filter((chamada: any) => 
         atividadeIds.includes(chamada.atividadeId)
@@ -108,7 +107,7 @@ interface BackupData {
       filteredAlunos,
       filteredAtividades
     }
-   
+  }
 
   // Exportar para Excel (simulação - no ambiente real usaria biblioteca como xlsx)
   const generateExcelData = () => {
@@ -120,8 +119,8 @@ interface BackupData {
         const aluno = filteredAlunos.find((a: any) => a.id === chamada.alunoId)
         const atividade = filteredAtividades.find((a: any) => a.id === chamada.atividadeId)
         const turma = turmas.find((t: any) => t.id === atividade?.turmaId)
-  const 
-    const { filt
+        
+        return {
           'Data': new Date(chamada.data).toLocaleDateString('pt-BR'),
           'Aluno': aluno?.nome || 'N/A',
           'Turma': turma?.nome || 'N/A',
@@ -130,16 +129,16 @@ interface BackupData {
           'Presente': chamada.presente ? 'SIM' : 'NÃO',
           'Professor': professores.find((p: any) => p.id === chamada.professorId)?.nome || 'N/A',
           'Etapa': atividade?.etapa || 'N/A'
-      <di
+        }
       })
       
       return excelData
     } else if (exportType === 'results') {
       // Planilha de resultados
       const resultData = filteredAlunos.map((aluno: any) => {
-        const chamdasDoAluno = filteredChamadas.filter((c: any) => c.alunoId === aluno.id)
-        const totalPresencas = chamdasDoAluno.filter((c: any) => c.presente).length
-        const totalChamadas = chamdasDoAluno.length
+        const chamadasDoAluno = filteredChamadas.filter((c: any) => c.alunoId === aluno.id)
+        const totalPresencas = chamadasDoAluno.filter((c: any) => c.presente).length
+        const totalChamadas = chamadasDoAluno.length
         const percentualPresenca = totalChamadas > 0 ? (totalPresencas / totalChamadas * 100).toFixed(1) : '0'
         
         const turma = turmas.find((t: any) => t.id === aluno.turmaId)
@@ -156,17 +155,17 @@ interface BackupData {
       })
       
       return resultData
-     
+    }
     
-             
+    return []
   }
 
   // Exportar dados
-            <div className="flex ite
+  const handleExport = async () => {
     setIsExporting(true)
     
     try {
-        </Card>
+      let dataToExport: any
       let filename = ''
       
       if (exportType === 'complete') {
@@ -174,11 +173,10 @@ interface BackupData {
         filename = `backup_completo_${new Date().toISOString().split('T')[0]}`
       } else {
         const excelData = generateExcelData()
-            <div className="flex
+        dataToExport = excelData
         filename = `${exportType}_${selectedTurma ? turmas.find((t: any) => t.id === selectedTurma)?.nome : 'todas_turmas'}_${new Date().toISOString().split('T')[0]}`
-       
+      }
       
-        </Card>
       const dataStr = JSON.stringify(dataToExport, null, 2)
       const dataBlob = new Blob([dataStr], { type: 'application/json' })
       const url = URL.createObjectURL(dataBlob)
@@ -192,23 +190,23 @@ interface BackupData {
       URL.revokeObjectURL(url)
       
       toast.success(`Exportação realizada com sucesso! Arquivo: ${filename}.json`)
-            <>
+    } catch (error) {
       toast.error('Erro ao exportar dados')
-               
+    } finally {
       setIsExporting(false)
-     
+    }
   }
 
   // Programar backup automático
-                </Select>
+  const scheduleAutoBackup = () => {
     // Simular agendamento de backup
     toast.success('Backup automático programado para execução diária às 02:00')
-   
+  }
 
   const getTurmaAtividades = () => {
     if (!selectedTurma) return []
     return atividades.filter((atividade: any) => atividade.turmaId === selectedTurma)
-   
+  }
 
   const getStatistics = () => {
     const { filteredChamadas, filteredAlunos, filteredAtividades } = getFilteredData()
@@ -224,87 +222,87 @@ interface BackupData {
     }
   }
 
-              </div>
+  const stats = getStatistics()
   const turmaAtividades = getTurmaAtividades()
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-             
+        <div>
           <h1 className="text-3xl font-bold text-foreground">Backup e Exportação</h1>
           <p className="text-muted-foreground">Gerencie backups automáticos e exporte dados para Excel</p>
         </div>
         
         <div className="flex gap-2">
-                </div>
+          <Button onClick={scheduleAutoBackup} variant="outline">
             <Clock className="mr-2 h-4 w-4" />
-        </CardContent>
+            Agendar Backup
           </Button>
-      <Card>
+          <Button onClick={handleExport} disabled={isExporting}>
             <Download className="mr-2 h-4 w-4" />
             {isExporting ? 'Exportando...' : 'Exportar'}
           </Button>
-          <div
+        </div>
       </div>
 
       {/* Estatísticas */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
-                </p>
+          <CardContent className="p-4">
             <div className="flex items-center gap-2">
               <Archive className="h-4 w-4 text-blue-600" />
               <div>
                 <p className="text-sm text-muted-foreground">Total Chamadas</p>
                 <p className="text-lg font-semibold">{stats.totalChamadas}</p>
-            
+              </div>
             </div>
-                <Select 
+          </CardContent>
         </Card>
         
         <Card>
-                    <SelectItem value="
+          <CardContent className="p-4">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-green-600" />
               <div>
                 <p className="text-sm text-muted-foreground">Alunos</p>
                 <p className="text-lg font-semibold">{stats.totalAlunos}</p>
-                  on
+              </div>
             </div>
-              
+          </CardContent>
         </Card>
         
         <Card>
-            </div>
+          <CardContent className="p-4">
             <div className="flex items-center gap-2">
-                <div className="text-center">
+              <BookOpen className="h-4 w-4 text-purple-600" />
               <div>
-                </div>
+                <p className="text-sm text-muted-foreground">Atividades</p>
                 <p className="text-lg font-semibold">{stats.totalAtividades}</p>
               </div>
-                  
-                </div>
+            </div>
+          </CardContent>
         </Card>
         
         <Card>
-                </div>
+          <CardContent className="p-4">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-orange-600" />
               <div>
                 <p className="text-sm text-muted-foreground">Presenças</p>
                 <p className="text-lg font-semibold">{stats.totalPresencas}</p>
-            Históric
+              </div>
             </div>
-          <div className
+          </CardContent>
         </Card>
         
         <Card>
-                      {new Date(Date.no
+          <CardContent className="p-4">
             <div className="flex items-center gap-2">
               <CloudDownload className="h-4 w-4 text-red-600" />
               <div>
                 <p className="text-sm text-muted-foreground">% Presença</p>
                 <p className="text-lg font-semibold">{stats.percentualPresenca}%</p>
-          </div>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -312,7 +310,7 @@ interface BackupData {
 
       {/* Configurações de Exportação */}
       <Card>
-
+        <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5" />
             Configurações de Exportação
@@ -321,12 +319,12 @@ interface BackupData {
         <CardContent className="space-y-4">
           {/* Tipo de exportação */}
           <div>
-            <label className="text-sm font-medium">Tipo de Exportação:</label>
+            <Label className="text-sm font-medium">Tipo de Exportação:</Label>
             <Select value={exportType} onValueChange={(value: any) => setExportType(value)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
-
+              <SelectContent>
                 <SelectItem value="attendance">Relatório de Presenças</SelectItem>
                 <SelectItem value="results">Relatório de Resultados</SelectItem>
                 <SelectItem value="complete">Backup Completo</SelectItem>
@@ -338,181 +336,92 @@ interface BackupData {
             <>
               {/* Filtro por turma */}
               <div>
-                <label className="text-sm font-medium">Filtrar por Turma (opcional):</label>
+                <Label className="text-sm font-medium">Filtrar por Turma (opcional):</Label>
                 <Select value={selectedTurma} onValueChange={setSelectedTurma}>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecionar turma" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">Todas as turmas</SelectItem>
+                    {turmas.map((turma: any) => (
+                      <SelectItem key={turma.id} value={turma.id}>
+                        {turma.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Período */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-sm font-medium">Data Inicial:</Label>
+                  <Input
+                    type="date"
+                    value={dateRange.start}
+                    onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Data Final:</Label>
+                  <Input
+                    type="date"
+                    value={dateRange.end}
+                    onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              {/* Filtro por atividades (se turma selecionada) */}
+              {selectedTurma && turmaAtividades.length > 0 && (
+                <div>
+                  <Label className="text-sm font-medium">Filtrar por Atividades (opcional):</Label>
+                  <div className="max-h-32 overflow-y-auto border rounded-md p-2 space-y-2">
+                    {turmaAtividades.map((atividade: any) => (
+                      <label key={atividade.id} className="flex items-center space-x-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedActivities.includes(atividade.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedActivities(prev => [...prev, atividade.id])
+                            } else {
+                              setSelectedActivities(prev => prev.filter(id => id !== atividade.id))
+                            }
+                          }}
+                          className="rounded"
+                        />
+                        <span className="text-sm">{atividade.nome} - {atividade.tipo}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Histórico de Backups */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Database className="h-5 w-5" />
+            Histórico de Backups
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="text-center py-8 text-muted-foreground">
+            <div className="flex flex-col items-center gap-2">
+              <Archive className="h-8 w-8" />
+              <p>Nenhum backup realizado ainda</p>
+              <p className="text-sm">
+                Último backup automático seria executado em: {new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleDateString('pt-BR')} às 02:00
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
