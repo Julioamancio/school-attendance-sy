@@ -1,3 +1,4 @@
+// src/components/backup/BackupPage.tsx
 import { useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -7,9 +8,9 @@ import {
   Archive,
   Calendar,
   Clock,
-  CloudDownload,
-  FileSpreadsheet,
-  Users
+  CloudArrowDown,
+  FileText,
+  Users,
 } from '@phosphor-icons/react'
 import { useKV } from '@github/spark/hooks'
 import { toast } from 'sonner'
@@ -56,7 +57,7 @@ interface DateRange {
   end?: string   // yyyy-mm-dd
 }
 
-export default function BackupPage({ user }: BackupPageProps) {
+export function BackupPage({ user }: BackupPageProps) {
   // KV (Spark)
   const [turmas] = useKV<Turma[]>('turmas', [])
   const [professores] = useKV<Professor[]>('professores', [])
@@ -104,7 +105,7 @@ export default function BackupPage({ user }: BackupPageProps) {
         const d = new Date(c.data)
         if (startDate && d < startDate) return false
         if (endDate) {
-          // garantir fim do dia para o endDate
+          // fim do dia para o endDate
           const end = new Date(endDate)
           end.setHours(23, 59, 59, 999)
           if (d > end) return false
@@ -252,7 +253,7 @@ export default function BackupPage({ user }: BackupPageProps) {
             Programar Backup
           </Button>
           <Button onClick={handleExport} disabled={isExporting}>
-            <CloudDownload className="mr-2 h-4 w-4" />
+            <CloudArrowDown className="mr-2 h-4 w-4" />
             {isExporting ? 'Exportando...' : 'Exportar'}
           </Button>
         </div>
@@ -287,7 +288,7 @@ export default function BackupPage({ user }: BackupPageProps) {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4" />
+              <FileText className="h-4 w-4" />
               <div>
                 <p className="text-sm text-muted-foreground">Atividades</p>
                 <p className="text-lg font-semibold">{stats.totalAtividades}</p>
@@ -311,7 +312,7 @@ export default function BackupPage({ user }: BackupPageProps) {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2">
-              <CloudDownload className="h-4 w-4" />
+              <CloudArrowDown className="h-4 w-4" />
               <div>
                 <p className="text-sm text-muted-foreground">% Presença</p>
                 <p className="text-lg font-semibold">{stats.percentualPresenca}%</p>
@@ -325,7 +326,7 @@ export default function BackupPage({ user }: BackupPageProps) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <FileSpreadsheet className="h-5 w-5" />
+            <FileText className="h-5 w-5" />
             Configurações de Exportação
           </CardTitle>
         </CardHeader>
@@ -405,3 +406,5 @@ export default function BackupPage({ user }: BackupPageProps) {
     </div>
   )
 }
+
+export default BackupPage
