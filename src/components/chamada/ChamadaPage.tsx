@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
-import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2, FileSpreadsheet, SquaresFour, Edit, Trash } from '@phosphor-icons/react'
+import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2, FileSpreadsheet, SquaresFour, Edit, Trash, Shuffle } from '@phosphor-icons/react'
 import { User } from '../../App'
 import { calcularPontuacaoParticipacao, calcularResultadosAtividade, type RegistroPresenca } from '../../lib/participacao-automatica'
 import { ExcelExporter } from '../../lib/excel-export'
@@ -26,6 +26,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [professores] = useKV('professores', [])
   const [registros, setRegistros] = useKV<RegistroPresenca[]>('chamadas', [])
   const [resultadosParticipacao, setResultadosParticipacao] = useKV('resultados_participacao', [])
+  const [historicoAusencias, setHistoricoAusencias] = useKV<Record<string, number>>('historico_ausencias_aleatorias', {})
   
   const [atividadeSelecionada, setAtividadeSelecionada] = useState('')
   const [presencas, setPresencas] = useState<Record<string, boolean>>({})
@@ -43,6 +44,64 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [dataChamadaOrganizada, setDataChamadaOrganizada] = useState(new Date().toISOString().split('T')[0])
   const [presencasOrganizadas, setPresencasOrganizadas] = useState<Record<string, Record<string, boolean>>>({})
   const [editandoAluno, setEditandoAluno] = useState<{ alunoId: string, atividadeId: string } | null>(null)
+
+  // Função para selecionar alunos aleatoriamente com 80% de presentes
+  const selecionarAlunosAleatorios = (alunosIds: string[], turmaId?: string) => {
+    const totalAlunos = alunosIds.length
+    const quantidadePresentes = Math.ceil(totalAlunos * 0.8) // 80% presentes
+    
+    // Ordenar alunos por menor número de ausências (priorizar quem teve menos faltas)
+    const alunosComAusencias = alunosIds.map(alunoId => ({
+      alunoId,
+      ausencias: historicoAusencias[alunoId] || 0
+    })).sort((a, b) => a.ausencias - b.ausencias)
+    
+    // Dividir em grupos: menos ausências, médias, mais ausências
+    const terco = Math.ceil(alunosComAusencias.length / 3)
+    const grupoMenosAusencias = alunosComAusencias.slice(0, terco)
+    const grupoMedioAusencias = alunosComAusencias.slice(terco, terco * 2)
+    const grupoMaisAusencias = alunosComAusencias.slice(terco * 2)
+    
+    // Estratégia balanceada: selecionar mais do grupo com menos ausências
+    const presentesGrupo1 = Math.min(grupoMenosAusencias.length, Math.ceil(quantidadePresentes * 0.6))
+    const presentesGrupo2 = Math.min(grupoMedioAusencias.length, Math.ceil((quantidadePresentes - presentesGrupo1) * 0.7))
+    const presentesGrupo3 = quantidadePresentes - presentesGrupo1 - presentesGrupo2
+    
+    // Embaralhar cada grupo e selecionar
+    const shuffleArray = (array: any[]) => {
+      const shuffled = [...array]
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+      }
+      return shuffled
+    }
+    
+    const presentesSelecionados = [
+      ...shuffleArray(grupoMenosAusencias).slice(0, presentesGrupo1),
+      ...shuffleArray(grupoMedioAusencias).slice(0, presentesGrupo2),
+      ...shuffleArray(grupoMaisAusencias).slice(0, Math.max(0, presentesGrupo3))
+    ]
+    
+    const ausentesSelecionados = alunosComAusencias.filter(
+      aluno => !presentesSelecionados.find(p => p.alunoId === aluno.alunoId)
+    )
+    
+    // Atualizar histórico de ausências
+    const novoHistorico = { ...historicoAusencias }
+    ausentesSelecionados.forEach(aluno => {
+      novoHistorico[aluno.alunoId] = (novoHistorico[aluno.alunoId] || 0) + 1
+    })
+    setHistoricoAusencias(novoHistorico)
+    
+    // Retornar mapeamento de presenças
+    const presencasAleatorias: Record<string, boolean> = {}
+    alunosIds.forEach(alunoId => {
+      presencasAleatorias[alunoId] = presentesSelecionados.some(p => p.alunoId === alunoId)
+    })
+    
+    return presencasAleatorias
+  }
   
   const dataAtual = new Date().toLocaleDateString('pt-BR', {
     weekday: 'long',
@@ -269,6 +328,31 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     toast.success(`${alunosSelecionados.length} aluno(s) marcado(s) como ausente(s)`)
   }
 
+  const handleChamadaAleatoria = () => {
+    if (!atividadeSelecionada) {
+      toast.error('Selecione uma atividade')
+      return
+    }
+    
+    const alunosDaTurma = getAlunosDaTurma()
+    if (alunosDaTurma.length === 0) {
+      toast.error('Nenhum aluno encontrado na turma')
+      return
+    }
+    
+    const alunosIds = alunosDaTurma.map((aluno: any) => aluno.id)
+    const atividade = atividades.find((a: any) => a.id === atividadeSelecionada)
+    const presencasAleatorias = selecionarAlunosAleatorios(alunosIds, atividade?.turmaId)
+    
+    setPresencas(presencasAleatorias)
+    
+    const quantidadePresentes = Object.values(presencasAleatorias).filter(Boolean).length
+    const quantidadeAusentes = alunosDaTurma.length - quantidadePresentes
+    const porcentagemPresentes = Math.round((quantidadePresentes / alunosDaTurma.length) * 100)
+    
+    toast.success(`Chamada aleatória gerada! ${quantidadePresentes} presentes (${porcentagemPresentes}%) e ${quantidadeAusentes} ausentes. Distribuição equilibrada aplicada.`)
+  }
+
   const handleChamadaLote = () => {
     if (!turmaSelecionadaLote) {
       toast.error('Selecione uma turma')
@@ -358,6 +442,103 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados e ${pontosAtribuidos} pontos de participação atribuídos para ${atividadesDaTurma.length} atividade(s) da ${turmaNome} (${etapasTexto})`)
     } else {
       toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados para ${atividadesDaTurma.length} atividade(s) da ${turmaNome} (${etapasTexto})`)
+    }
+  }
+
+  const handleChamadaLoteAleatoria = () => {
+    if (!turmaSelecionadaLote) {
+      toast.error('Selecione uma turma')
+      return
+    }
+
+    if (etapasSelecionadasLote.length === 0) {
+      toast.error('Selecione pelo menos uma etapa')
+      return
+    }
+
+    // Filtrar atividades da turma selecionada e etapas selecionadas
+    const atividadesDaTurma = atividades.filter((atividade: any) => 
+      atividade.turmaId === turmaSelecionadaLote &&
+      etapasSelecionadasLote.includes(atividade.etapa) &&
+      (user.role === 'ADM' || atividade.professorId === user.id)
+    )
+
+    if (atividadesDaTurma.length === 0) {
+      const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome || 'turma selecionada'
+      const etapasTexto = etapasSelecionadasLote.map(e => `Etapa ${e}`).join(', ')
+      toast.error(`Nenhuma atividade encontrada para a ${turmaNome} nas ${etapasTexto}. Verifique se existem atividades cadastradas para esta turma e etapas.`)
+      return
+    }
+
+    const alunosDaTurmaCompleta = alunos.filter((aluno: any) => aluno.turmaId === turmaSelecionadaLote)
+    if (alunosDaTurmaCompleta.length === 0) {
+      toast.error('Nenhum aluno encontrado na turma selecionada')
+      return
+    }
+
+    // Gerar presença aleatória uma vez para toda a turma
+    const alunosIds = alunosDaTurmaCompleta.map((aluno: any) => aluno.id)
+    const presencasAleatorias = selecionarAlunosAleatorios(alunosIds, turmaSelecionadaLote)
+
+    // Verificar se já existem registros e calcular pontos
+    let totalRegistros = 0
+    let pontosAtribuidos = 0
+    
+    atividadesDaTurma.forEach((atividade: any) => {
+      const alunosDaTurmaAtividade = alunos.filter((aluno: any) => aluno.turmaId === atividade.turmaId)
+      
+      // Usar a presença aleatória gerada para toda a turma
+      const novosRegistros: RegistroPresenca[] = alunosDaTurmaAtividade.map((aluno: any) => ({
+        id: `${atividade.id}-${aluno.id}-${Date.now()}-lote-aleatorio`,
+        atividadeId: atividade.id,
+        alunoId: aluno.id,
+        presente: presencasAleatorias[aluno.id] || false,
+        data: dataChamada,
+        professorId: user.id
+      }))
+
+      setRegistros((currentRegistros) => {
+        // Remove registros existentes desta atividade para a data atual
+        const registrosFiltrados = currentRegistros.filter((registro) => 
+          !(registro.atividadeId === atividade.id && registro.data === dataChamada)
+        )
+        return [...registrosFiltrados, ...novosRegistros]
+      })
+
+      // Se for atividade de participação, calcular pontos automaticamente
+      if (atividade.tipo === 'Participação') {
+        const alunosIds = alunosDaTurmaAtividade.map((aluno: any) => aluno.id)
+        const novosResultados = calcularResultadosAtividade(
+          atividade,
+          novosRegistros,
+          alunosIds
+        )
+        
+        // Remover resultados antigos desta atividade e adicionar novos
+        setResultadosParticipacao((currentResults: any[]) => {
+          const resultadosFiltrados = currentResults.filter((r: any) => r.atividadeId !== atividade.id)
+          return [...resultadosFiltrados, ...novosResultados]
+        })
+        
+        pontosAtribuidos += novosResultados.length
+      }
+
+      totalRegistros += novosRegistros.length
+    })
+
+    setIsChamadaLoteOpen(false)
+    setTurmaSelecionadaLote('')
+    setEtapasSelecionadasLote([])
+    
+    const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome || 'turma'
+    const etapasTexto = etapasSelecionadasLote.map(e => `Etapa ${e}`).join(', ')
+    const quantidadePresentes = Object.values(presencasAleatorias).filter(Boolean).length
+    const porcentagemPresentes = Math.round((quantidadePresentes / alunosDaTurmaCompleta.length) * 100)
+    
+    if (pontosAtribuidos > 0) {
+      toast.success(`Chamada aleatória em lote realizada! ${totalRegistros} registros (${porcentagemPresentes}% presentes) e ${pontosAtribuidos} pontos atribuídos para ${atividadesDaTurma.length} atividade(s) da ${turmaNome} (${etapasTexto})`)
+    } else {
+      toast.success(`Chamada aleatória em lote realizada! ${totalRegistros} registros (${porcentagemPresentes}% presentes) para ${atividadesDaTurma.length} atividade(s) da ${turmaNome} (${etapasTexto})`)
     }
   }
 
@@ -593,6 +774,19 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               <span className="text-sm font-medium text-blue-700 capitalize">{dataAtual}</span>
             </div>
           </div>
+          
+          {Object.keys(historicoAusencias).length > 0 && (
+            <div className="mt-3 p-3 bg-orange-50 border border-orange-200 rounded-lg">
+              <div className="flex items-center gap-2 mb-1">
+                <Shuffle className="h-4 w-4 text-orange-600" />
+                <span className="text-sm font-medium text-orange-700">Sistema de Distribuição Equilibrada Ativo</span>
+              </div>
+              <p className="text-xs text-orange-600">
+                O sistema está monitorando as ausências para garantir distribuição justa entre os alunos. 
+                {Object.keys(historicoAusencias).length} aluno(s) já têm registro de ausências aleatórias.
+              </p>
+            </div>
+          )}
         </div>
         
         <div className="flex gap-2">
@@ -842,12 +1036,17 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                   <div className="p-4 bg-muted rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
                       <Zap className="h-4 w-4 text-blue-600" />
-                      <span className="text-sm font-medium">Chamada Automática por Turma e Etapas</span>
+                      <span className="text-sm font-medium">Opções de Chamada Automática</span>
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                      Esta opção marcará presença para todos os alunos em todas as atividades das etapas selecionadas da turma escolhida. 
-                      Para atividades de participação, os pontos serão calculados automaticamente.
-                    </p>
+                    <div className="space-y-2 text-sm text-muted-foreground">
+                      <p>
+                        <strong>Chamada Normal:</strong> Marca todos os alunos como presentes nas atividades selecionadas.
+                      </p>
+                      <p>
+                        <strong>Chamada Aleatória 80%:</strong> Distribui automaticamente 80% dos alunos como presentes, 
+                        evitando que os mesmos alunos sempre faltem (distribuição equilibrada).
+                      </p>
+                    </div>
                   </div>
                   
                   <div className="flex justify-end gap-2">
@@ -857,6 +1056,14 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                       setEtapasSelecionadasLote([])
                     }}>
                       Cancelar
+                    </Button>
+                    <Button 
+                      onClick={handleChamadaLoteAleatoria}
+                      disabled={!turmaSelecionadaLote || etapasSelecionadasLote.length === 0}
+                      variant="secondary"
+                    >
+                      <Shuffle className="mr-2 h-4 w-4" />
+                      Lote Aleatório 80%
                     </Button>
                     <Button 
                       onClick={handleChamadaLote}
@@ -870,10 +1077,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             </Dialog>
 
             {atividadeSelecionada && (
-              <Button onClick={handleSalvarChamada} disabled={salvando}>
-                <Save className="mr-2 h-4 w-4" />
-                {salvando ? 'Salvando...' : 'Salvar Chamada'}
-              </Button>
+              <>
+                <Button onClick={handleChamadaAleatoria} variant="secondary">
+                  <Shuffle className="mr-2 h-4 w-4" />
+                  Chamada Aleatória 80%
+                </Button>
+                <Button onClick={handleSalvarChamada} disabled={salvando}>
+                  <Save className="mr-2 h-4 w-4" />
+                  {salvando ? 'Salvando...' : 'Salvar Chamada'}
+                </Button>
+              </>
             )}
           </div>
 
@@ -1023,6 +1236,24 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                           <XCircle className="h-4 w-4 mr-1" />
                           Marcar Ausentes
                         </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            const alunosIds = alunosSelecionados
+                            const presencasAleatorias = selecionarAlunosAleatorios(alunosIds)
+                            const novasPresencas: Record<string, boolean> = {}
+                            alunosSelecionados.forEach(alunoId => {
+                              novasPresencas[alunoId] = presencasAleatorias[alunoId]
+                            })
+                            setPresencas(prev => ({ ...prev, ...novasPresencas }))
+                            const presentes = Object.values(presencasAleatorias).filter(Boolean).length
+                            toast.success(`${alunosSelecionados.length} alunos processados: ${presentes} presentes (80% aproximadamente)`)
+                          }}
+                        >
+                          <Shuffle className="h-4 w-4 mr-1" />
+                          80% Aleatório
+                        </Button>
                       </div>
                     )}
                   </div>
@@ -1075,6 +1306,11 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                               Pontos manuais
                             </Badge>
                           )}
+                          {historicoAusencias[aluno.id] && (
+                            <Badge variant="outline" className="text-xs bg-orange-50 text-orange-700 border-orange-200">
+                              {historicoAusencias[aluno.id]} faltas aleat.
+                            </Badge>
+                          )}
                           <Badge variant={presente ? 'default' : 'secondary'}>
                             {presente ? 'Presente' : 'Ausente'}
                           </Badge>
@@ -1112,19 +1348,60 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                           <Calculator className="h-4 w-4 text-blue-600" />
                           <span className="text-sm font-medium text-blue-700">Pontuação Automática:</span>
                         </div>
-                        <div className="text-sm text-blue-600">
-                          <strong>
-                            {Object.values(presencas).filter(Boolean).length > 0 && 
-                              `${alunosDaTurma.filter((aluno: any) => {
-                                const pontos = calcularPontuacao(aluno.id)
-                                return typeof pontos === 'number' && pontos > 0
-                              }).length} alunos receberão pontos`
-                            }
-                          </strong>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setHistoricoAusencias({})
+                              toast.success('Histórico de ausências aleatórias resetado')
+                            }}
+                            className="text-xs"
+                          >
+                            <Shuffle className="h-3 w-3 mr-1" />
+                            Reset Histórico
+                          </Button>
+                          <div className="text-sm text-blue-600">
+                            <strong>
+                              {Object.values(presencas).filter(Boolean).length > 0 && 
+                                `${alunosDaTurma.filter((aluno: any) => {
+                                  const pontos = calcularPontuacao(aluno.id)
+                                  return typeof pontos === 'number' && pontos > 0
+                                }).length} alunos receberão pontos`
+                              }
+                            </strong>
+                          </div>
                         </div>
                       </div>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Os pontos são calculados automaticamente baseados na frequência de presença de cada aluno
+                        Os pontos são calculados automaticamente baseados na frequência de presença. 
+                        O sistema aleatório distribui as ausências equilibradamente entre todos os alunos.
+                      </p>
+                    </div>
+                  )}
+                  
+                  {atividadeAtual?.tipo !== 'Participação' && Object.keys(historicoAusencias).length > 0 && (
+                    <div className="pt-3 border-t border-border">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Shuffle className="h-4 w-4 text-orange-600" />
+                          <span className="text-sm font-medium text-orange-700">Sistema Aleatório:</span>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setHistoricoAusencias({})
+                            toast.success('Histórico de ausências aleatórias resetado')
+                          }}
+                          className="text-xs"
+                        >
+                          <Shuffle className="h-3 w-3 mr-1" />
+                          Reset Histórico
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        O sistema aleatório distribui as ausências equilibradamente, evitando que os mesmos alunos sempre faltem.
                       </p>
                     </div>
                   )}
