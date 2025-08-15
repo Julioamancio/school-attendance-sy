@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTit
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Checkbox } from '@/components/ui/checkbox'
-import { 
+  Download, 
+  Archive, 
+  Calendar, 
+  FileSpr
   Download, 
   Clock, 
   Archive, 
@@ -28,92 +28,92 @@ interface BackupData {
   alunos: any[]
   atividades: any[]
   chamadas: any[]
-  configuracoes: any[]
+  const [selectedActiv
   timestamp: string
-  version: string
-}
+  const getFilter
+ 
 
-export function BackupPage({ user }: BackupPageProps) {
-  const [turmas] = useKV<any[]>('turmas', [])
-  const [professores] = useKV<any[]>('professores', [])
-  const [alunos] = useKV<any[]>('alunos', [])
-  const [atividades] = useKV<any[]>('atividades', [])
-  const [chamadas] = useKV<any[]>('chamadas', [])
-  const [configuracoes] = useKV<any[]>('configuracoes', [])
-  
-  const [exportType, setExportType] = useState('attendance')
-  const [selectedTurma, setSelectedTurma] = useState('')
-  const [selectedActivities, setSelectedActivities] = useState<string[]>([])
-  const [dateRange, setDateRange] = useState({ start: '', end: '' })
-  const [isExporting, setIsExporting] = useState(false)
-
-  // Gerar backup completo
-  const generateFullBackup = (): BackupData => {
-    return {
-      turmas,
-      professores,
-      alunos,
-      atividades,
-      chamadas,
-      configuracoes,
-      timestamp: new Date().toISOString(),
-      version: '1.0.0'
-    }
-  }
-
-  // Filtrar dados por turma e período
-  const getFilteredData = () => {
-    let filteredChamadas = chamadas
-    let filteredAlunos = alunos
-    let filteredAtividades = atividades
-
-    // Filtrar por turma
     if (selectedTurma) {
-      filteredAlunos = alunos.filter((aluno: any) => aluno.turmaId === selectedTurma)
-      filteredAtividades = atividades.filter((atividade: any) => atividade.turmaId === selectedTurma)
-      const atividadeIds = filteredAtividades.map((a: any) => a.id)
-      filteredChamadas = chamadas.filter((chamada: any) => 
-        atividadeIds.includes(chamada.atividadeId)
+      filteredAtividades = atividades.filter(
+      filteredChamadas = chamadas.filter((chamada: any)
       )
-    }
 
-    // Filtrar por atividades selecionadas
     if (selectedActivities.length > 0) {
-      filteredChamadas = filteredChamadas.filter((chamada: any) => 
         selectedActivities.includes(chamada.atividadeId)
-      )
-    }
-
+  
     // Filtrar por período
-    if (dateRange.start && dateRange.end) {
-      filteredChamadas = filteredChamadas.filter((chamada: any) => {
-        const chamadaDate = new Date(chamada.data)
+      filteredChamadas = filteredChamadas.filter((chamad
         const startDate = new Date(dateRange.start)
-        const endDate = new Date(dateRange.end)
         return chamadaDate >= startDate && chamadaDate <= endDate
-      })
     }
 
-    return { 
-      filteredChamadas,
       filteredAlunos,
-      filteredAtividades
     }
-  }
 
-  // Exportar para Excel (simulação - no ambiente real usaria biblioteca como xlsx)
-  const generateExcelData = () => {
-    const { filteredChamadas, filteredAlunos, filteredAtividades } = getFilteredData()
+  const gener
     
-    if (exportType === 'attendance') {
-      // Planilha de presenças
-      const excelData = filteredChamadas.map((chamada: any) => {
-        const aluno = filteredAlunos.find((a: any) => a.id === chamada.alunoId)
-        const atividade = filteredAtividades.find((a: any) => a.id === chamada.atividadeId)
-        const turma = turmas.find((t: any) => t.id === atividade?.turmaId)
-        
+      // Plan
+        const alu
+        const t
         return {
-          'Data': new Date(chamada.data).toLocaleDateString('pt-BR'),
+          'Aluno': aluno?.nome || 'N/A',
+          'Atividade':
+     
+   
+
+      return excelData
+      // Planilha de resultados
+        const alunoCallCount = filt
+        const totalPresencas = 
+        
+
+          'Aluno': aluno
+          'Turma': turma
+          'Total Chamadas': totalChamadas,
+          'Status': parseFloat(percentualPresenca) >= 75 ? 'APROVADO' : 'REPROVADO'
+      })
+      return resultData
+    
+  }
+  // 
+
+    try {
+      let filename = ''
+      if (exportType === 'complete') {
+        filename = `backup_completo_${new Date().toISOSt
+       
+     
+
+      const dataBlob = new
+      
+      link.href = url
+      document.body.appendChild(link)
+      document.body.removeChild(link)
+      
+    } catch (error) {
+    } fi
+    }
+
+  const sched
+    toast.success('Back
+
+    if (!selectedTurma) 
+  }
+  c
+
+      totalChamadas: filteredChamadas.length,
+      totalAtividades: filteredAtiv
+      percentualPresenca: filteredChamadas.length > 0 
+    
+  }
+  const stats = getStatistics(
+
+    <div className="space-y-6">
+        <div>
+          <p className="text-muted-foreground">Gerencie backups automático
+        
+          <Butto
+            Agendar Backup
           'Aluno': aluno?.nome || 'N/A',
           'Turma': turma?.nome || 'N/A',
           'Atividade': atividade?.nome || 'N/A',
@@ -121,16 +121,16 @@ export function BackupPage({ user }: BackupPageProps) {
           'Presente': chamada.presente ? 'SIM' : 'NÃO',
           'Professor': professores.find((p: any) => p.id === chamada.professorId)?.nome || 'N/A',
           'Etapa': atividade?.etapa || 'N/A'
-        }
+         
       })
       
       return excelData
     } else if (exportType === 'results') {
       // Planilha de resultados
       const resultData = filteredAlunos.map((aluno: any) => {
-        const alunoCallCount = filteredChamadas.filter((c: any) => c.alunoId === aluno.id)
-        const totalChamadas = alunoCallCount.length
-        const totalPresencas = alunoCallCount.filter((c: any) => c.presente).length
+              </div>
+          </CardContent>
+        
         const percentualPresenca = totalChamadas > 0 ? (totalPresencas / totalChamadas * 100).toFixed(1) : '0'
         
         const turma = turmas.find((t: any) => t.id === aluno.turmaId)
@@ -147,17 +147,17 @@ export function BackupPage({ user }: BackupPageProps) {
       })
       
       return resultData
-    }
+     
     
-    return []
+      {/* Con
   }
 
   // Exportar dados
-  const handleExport = async () => {
+        <CardContent className="spac
     setIsExporting(true)
     
     try {
-      let dataToExport: any
+              <SelectConten
       let filename = ''
       
       if (exportType === 'complete') {
@@ -165,9 +165,9 @@ export function BackupPage({ user }: BackupPageProps) {
         filename = `backup_completo_${new Date().toISOString().split('T')[0]}`
       } else {
         const excelData = generateExcelData()
-        dataToExport = excelData
+                  </SelectTrigge
         filename = `${exportType}_${selectedTurma ? turmas.find((t: any) => t.id === selectedTurma)?.nome : 'todas_turmas'}_${new Date().toISOString().split('T')[0]}`
-      }
+       
       
       const dataStr = JSON.stringify(dataToExport, null, 2)
       const dataBlob = new Blob([dataStr], { type: 'application/json' })
@@ -182,23 +182,23 @@ export function BackupPage({ user }: BackupPageProps) {
       URL.revokeObjectURL(url)
       
       toast.success(`Exportação realizada com sucesso! Arquivo: ${filename}.json`)
-    } catch (error) {
+              {/* Ati
       toast.error('Erro ao exportar dados')
-    } finally {
+               
       setIsExporting(false)
-    }
+     
   }
 
   // Programar backup automático
-  const scheduleAutoBackup = () => {
+                          }}
     // Simular agendamento de backup
     toast.success('Backup automático programado para execução diária às 02:00')
-  }
+   
 
   const getTurmaAtividades = () => {
     if (!selectedTurma) return []
     return atividades.filter((atividade: any) => atividade.turmaId === selectedTurma)
-  }
+}
 
   const getStatistics = () => {
     const { filteredChamadas, filteredAlunos, filteredAtividades } = getFilteredData()
@@ -214,87 +214,87 @@ export function BackupPage({ user }: BackupPageProps) {
     }
   }
 
-  const stats = getStatistics()
+
   const turmaAtividades = getTurmaAtividades()
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div>
+
           <h1 className="text-3xl font-bold text-foreground">Backup e Exportação</h1>
           <p className="text-muted-foreground">Gerencie backups automáticos e exporte dados para Excel</p>
         </div>
         
         <div className="flex gap-2">
-          <Button onClick={scheduleAutoBackup} variant="outline">
+
             <Clock className="mr-2 h-4 w-4" />
-            Agendar Backup
+
           </Button>
-          <Button onClick={handleExport} disabled={isExporting}>
+
             <Download className="mr-2 h-4 w-4" />
             {isExporting ? 'Exportando...' : 'Exportar'}
           </Button>
-        </div>
+
       </div>
 
       {/* Estatísticas */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
-          <CardContent className="pt-6">
+
             <div className="flex items-center gap-2">
               <Archive className="h-4 w-4 text-blue-600" />
               <div>
                 <p className="text-sm text-muted-foreground">Total Chamadas</p>
                 <p className="text-lg font-semibold">{stats.totalChamadas}</p>
-              </div>
+
             </div>
-          </CardContent>
+
         </Card>
         
         <Card>
-          <CardContent className="pt-6">
+
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-green-600" />
               <div>
                 <p className="text-sm text-muted-foreground">Alunos</p>
                 <p className="text-lg font-semibold">{stats.totalAlunos}</p>
-              </div>
+
             </div>
-          </CardContent>
+
         </Card>
         
         <Card>
-          <CardContent className="pt-6">
+
             <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-purple-600" />
+
               <div>
-                <p className="text-sm text-muted-foreground">Atividades</p>
+
                 <p className="text-lg font-semibold">{stats.totalAtividades}</p>
               </div>
-            </div>
-          </CardContent>
+
+
         </Card>
         
         <Card>
-          <CardContent className="pt-6">
+
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-orange-600" />
               <div>
                 <p className="text-sm text-muted-foreground">Presenças</p>
                 <p className="text-lg font-semibold">{stats.totalPresencas}</p>
-              </div>
+
             </div>
-          </CardContent>
+
         </Card>
         
         <Card>
-          <CardContent className="pt-6">
+
             <div className="flex items-center gap-2">
               <CloudDownload className="h-4 w-4 text-red-600" />
               <div>
                 <p className="text-sm text-muted-foreground">% Presença</p>
                 <p className="text-lg font-semibold">{stats.percentualPresenca}%</p>
-              </div>
+
             </div>
           </CardContent>
         </Card>
@@ -302,7 +302,7 @@ export function BackupPage({ user }: BackupPageProps) {
 
       {/* Configurações de Exportação */}
       <Card>
-        <CardHeader>
+
           <CardTitle className="flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5" />
             Configurações de Exportação
@@ -311,12 +311,12 @@ export function BackupPage({ user }: BackupPageProps) {
         <CardContent className="space-y-4">
           {/* Tipo de exportação */}
           <div>
-            <Label htmlFor="export-type">Tipo de Exportação</Label>
+
             <Select value={exportType} onValueChange={(value: any) => setExportType(value)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+
                 <SelectItem value="attendance">Relatório de Presenças</SelectItem>
                 <SelectItem value="results">Relatório de Resultados</SelectItem>
                 <SelectItem value="complete">Backup Completo</SelectItem>
@@ -328,74 +328,73 @@ export function BackupPage({ user }: BackupPageProps) {
             <>
               {/* Filtro por turma */}
               <div>
-                <Label htmlFor="turma-filter">Turma (opcional)</Label>
+
                 <Select value={selectedTurma} onValueChange={setSelectedTurma}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione uma turma" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">Todas as turmas</SelectItem>
-                    {turmas.map((turma: any) => (
-                      <SelectItem key={turma.id} value={turma.id}>
-                        {turma.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
 
-              {/* Período */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="date-start">Data Inicial</Label>
-                  <Input
-                    id="date-start"
-                    type="date"
-                    value={dateRange.start}
-                    onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="date-end">Data Final</Label>
-                  <Input
-                    id="date-end"
-                    type="date"
-                    value={dateRange.end}
-                    onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))}
-                  />
-                </div>
-              </div>
 
-              {/* Atividades específicas */}
-              {selectedTurma && turmaAtividades.length > 0 && (
-                <div>
-                  <Label>Atividades Específicas (opcional)</Label>
-                  <div className="mt-2 space-y-2 max-h-32 overflow-y-auto">
-                    {turmaAtividades.map((atividade: any) => (
-                      <div key={atividade.id} className="flex items-center space-x-2">
-                        <Checkbox
-                          id={`atividade-${atividade.id}`}
-                          checked={selectedActivities.includes(atividade.id)}
-                          onCheckedChange={(checked) => {
-                            if (checked) {
-                              setSelectedActivities(prev => [...prev, atividade.id])
-                            } else {
-                              setSelectedActivities(prev => prev.filter(id => id !== atividade.id))
-                            }
-                          }}
-                        />
-                        <Label htmlFor={`atividade-${atividade.id}`} className="text-sm">
-                          {atividade.nome} - {atividade.tipo} (Etapa {atividade.etapa})
-                        </Label>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
