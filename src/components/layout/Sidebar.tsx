@@ -8,7 +8,6 @@ import {
   Student,
   ClipboardText, 
   CheckSquare, 
-  Database,
   ChartBar,
   Gear,
   SignOut,
@@ -69,12 +68,6 @@ const navItems: NavItem[] = [
     label: 'Chamada',
     icon: <CheckSquare size={20} />,
     roles: ['ADM', 'PROFESSOR']
-  },
-  {
-    id: 'backup',
-    label: 'Backup',
-    icon: <Database size={20} />,
-    roles: ['ADM']
   },
   {
     id: 'resultados',
