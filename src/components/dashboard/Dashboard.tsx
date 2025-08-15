@@ -29,7 +29,7 @@ export function Dashboard({ user }: DashboardProps) {
         user.turmasVinculadas?.includes(atividade.turmaId)
       )
 
-  // Calcular próximas chamadas baseadas em atividades reais
+  // Próximas chamadas (se precisar usar depois)
   const proximasChamadas = atividadesDoUsuario
     .filter((atividade: any) => atividade.tipo === 'Participação')
     .slice(0, 5)
@@ -83,17 +83,14 @@ export function Dashboard({ user }: DashboardProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header (sem logo e sem título “CSA Chamada”) */}
       <div>
         <h1 className="text-3xl font-bold text-foreground">
-          Bem-vindo, {user.name}!
-        </h1>
-        <p className="text-muted-foreground">
-          Sistema de presença escolar {' '}
-          <Badge variant={user.role === 'ADM' ? 'default' : 'secondary'}>
+          Bem-vindo, {user.name}!{' '}
+          <Badge className="align-middle" variant={user.role === 'ADM' ? 'default' : 'secondary'}>
             {user.role}
           </Badge>
-        </p>
+        </h1>
       </div>
 
       {/* Stats Grid */}
@@ -116,9 +113,7 @@ export function Dashboard({ user }: DashboardProps) {
         ))}
       </div>
 
-
-
-      {/* Role-specific content */}
+      {/* Conteúdo específico de Professor */}
       {user.role === 'PROFESSOR' && user.turmasVinculadas && user.turmasVinculadas.length > 0 && (
         <Card>
           <CardHeader>
@@ -129,7 +124,6 @@ export function Dashboard({ user }: DashboardProps) {
               {user.turmasVinculadas.map((turmaId, index) => {
                 const turma = turmas.find((t: any) => t.id === turmaId)
                 const alunosDaTurma = alunos.filter((a: any) => a.turmaId === turmaId)
-                
                 return (
                   <div key={index} className="p-3 rounded-lg bg-muted">
                     <p className="font-medium">{turma?.nome || `Turma ${turmaId}`}</p>
