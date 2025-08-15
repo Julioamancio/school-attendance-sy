@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar } from '@phosphor-icons/react'
+import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2 } from '@phosphor-icons/react'
 import { User } from '../../App'
 import { calcularPontuacaoParticipacao, calcularResultadosAtividade, type RegistroPresenca } from '../../lib/participacao-automatica'
 
@@ -25,8 +25,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [presencas, setPresencas] = useState<Record<string, boolean>>({})
   const [salvando, setSalvando] = useState(false)
   const [isChamadaLoteOpen, setIsChamadaLoteOpen] = useState(false)
+  const [isHistoricoOpen, setIsHistoricoOpen] = useState(false)
   const [etapaSelecionada, setEtapaSelecionada] = useState('')
   const [alunosSelecionados, setAlunosSelecionados] = useState<string[]>([])
+  
+  const dataAtual = new Date().toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  })
 
   const getAtividadesDisponiveis = () => {
     if (user.role === 'ADM') {
@@ -266,21 +274,180 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }
   }
 
+  const getChamadasRealizadas = () => {
+    return registros.reduce((acc: any[], registro) => {
+      const atividade = atividades.find((a: any) => a.id === registro.atividadeId)
+      const aluno = alunos.find((a: any) => a.id === registro.alunoId)
+      
+      if (atividade && aluno) {
+        // Verificar se o usuário tem permissão para ver esta chamada
+        if (user.role === 'ADM' || atividade.professorId === user.id) {
+          const existingIndex = acc.findIndex(item => 
+            item.atividadeId === registro.atividadeId && item.data === registro.data
+          )
+          
+          if (existingIndex >= 0) {
+            acc[existingIndex].registros.push({
+              ...registro,
+              nomeAluno: aluno.nome
+            })
+          } else {
+            acc.push({
+              atividadeId: registro.atividadeId,
+              nomeAtividade: atividade.nome,
+              turmaNome: atividade.turmaNome,
+              data: registro.data,
+              registros: [{
+                ...registro,
+                nomeAluno: aluno.nome
+              }]
+            })
+          }
+        }
+      }
+      
+      return acc
+    }, [])
+  }
+
+  const handleDeletarChamada = (atividadeId: string, data: string) => {
+    setRegistros((currentRegistros) => {
+      const registrosFiltrados = currentRegistros.filter(registro => 
+        !(registro.atividadeId === atividadeId && registro.data === data)
+      )
+      
+      // Também remover resultados de participação relacionados
+      setResultadosParticipacao((currentResults: any[]) => 
+        currentResults.filter((r: any) => r.atividadeId !== atividadeId)
+      )
+      
+      return registrosFiltrados
+    })
+    
+    toast.success('Chamada deletada com sucesso')
+  }
+
+  const handleDeletarTodasChamadas = (turmaId: string) => {
+    const atividadesDaTurma = atividades.filter((a: any) => a.turmaId === turmaId)
+    const atividadeIds = atividadesDaTurma.map((a: any) => a.id)
+    
+    setRegistros((currentRegistros) => {
+      const registrosFiltrados = currentRegistros.filter(registro => 
+        !atividadeIds.includes(registro.atividadeId)
+      )
+      
+      // Também remover resultados de participação relacionados
+      setResultadosParticipacao((currentResults: any[]) => 
+        currentResults.filter((r: any) => !atividadeIds.includes(r.atividadeId))
+      )
+      
+      return registrosFiltrados
+    })
+    
+    toast.success('Todas as chamadas da turma foram deletadas')
+  }
+
   const atividadesDisponiveis = getAtividadesDisponiveis()
   const alunosDaTurma = getAlunosDaTurma()
   const atividadeAtual = atividades.find((a: any) => a.id === atividadeSelecionada)
   const jaTemRegistros = getRegistrosExistentes().length > 0
   const todosAlunosSelecionados = alunosDaTurma.length > 0 && alunosDaTurma.every((aluno: any) => alunosSelecionados.includes(aluno.id))
+  const chamadasRealizadas = getChamadasRealizadas()
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Lançamento de Chamada</h1>
-          <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
+          <div className="flex items-center gap-3 mt-2">
+            <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
+            <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 border border-blue-200 rounded-lg">
+              <Calendar className="h-4 w-4 text-blue-600" />
+              <span className="text-sm font-medium text-blue-700 capitalize">{dataAtual}</span>
+            </div>
+          </div>
         </div>
         
         <div className="flex gap-2">
+          <Dialog open={isHistoricoOpen} onOpenChange={setIsHistoricoOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <History className="mr-2 h-4 w-4" />
+                Ver Chamadas
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Histórico de Chamadas Realizadas</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                {chamadasRealizadas.length === 0 ? (
+                  <div className="text-center py-8">
+                    <Clock className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                    <p className="text-muted-foreground">Nenhuma chamada realizada ainda</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {chamadasRealizadas.map((chamada, index) => {
+                      const presentes = chamada.registros.filter((r: any) => r.presente).length
+                      const total = chamada.registros.length
+                      
+                      return (
+                        <Card key={index}>
+                          <CardHeader className="pb-3">
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <CardTitle className="text-base">{chamada.nomeAtividade}</CardTitle>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <Badge variant="outline">{chamada.turmaNome}</Badge>
+                                  <Badge variant="secondary">
+                                    {new Date(chamada.data).toLocaleDateString('pt-BR')}
+                                  </Badge>
+                                  <Badge variant={presentes === total ? 'default' : 'secondary'}>
+                                    {presentes}/{total} presentes
+                                  </Badge>
+                                </div>
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleDeletarChamada(chamada.atividadeId, chamada.data)}
+                                className="text-destructive hover:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </CardHeader>
+                          <CardContent className="pt-0">
+                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 text-sm">
+                              {chamada.registros.map((registro: any) => (
+                                <div
+                                  key={registro.id}
+                                  className={`flex items-center gap-2 p-2 rounded border ${
+                                    registro.presente 
+                                      ? 'bg-green-50 border-green-200 text-green-700' 
+                                      : 'bg-red-50 border-red-200 text-red-700'
+                                  }`}
+                                >
+                                  {registro.presente ? (
+                                    <CheckCircle className="h-3 w-3" />
+                                  ) : (
+                                    <XCircle className="h-3 w-3" />
+                                  )}
+                                  <span className="text-xs truncate">{registro.nomeAluno}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </CardContent>
+                        </Card>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
+
           <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
             <DialogTrigger asChild>
               <Button variant="outline">
