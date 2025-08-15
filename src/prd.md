@@ -68,6 +68,11 @@
 - **Propósito**: Permitir acompanhamento detalhado da pontuação automática e tomada de decisões
 - **Critério de Sucesso**: Dados de participação apresentados de forma clara com cálculos precisos
 
+### Backup e Exportação Automática
+- **Funcionalidade**: Sistema completo de backup automático com exportação para Excel de relatórios de presença, resultados e dados completos do sistema
+- **Propósito**: Garantir segurança dos dados e facilitar análises externas através de relatórios em Excel
+- **Critério de Sucesso**: Backups automáticos programáveis (diário/semanal/mensal) com exportação para Excel funcional
+
 ## Design Direction
 
 ### Visual Tone & Identity

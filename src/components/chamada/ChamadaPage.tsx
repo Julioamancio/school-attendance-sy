@@ -7,9 +7,10 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2 } from '@phosphor-icons/react'
+import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar, History, Trash2, FileSpreadsheet } from '@phosphor-icons/react'
 import { User } from '../../App'
 import { calcularPontuacaoParticipacao, calcularResultadosAtividade, type RegistroPresenca } from '../../lib/participacao-automatica'
+import { ExcelExporter } from '../../lib/excel-export'
 
 interface ChamadaPageProps {
   user: User
@@ -18,6 +19,8 @@ interface ChamadaPageProps {
 export function ChamadaPage({ user }: ChamadaPageProps) {
   const [atividades] = useKV('atividades', [])
   const [alunos] = useKV('alunos', [])
+  const [turmas] = useKV('turmas', [])
+  const [professores] = useKV('professores', [])
   const [registros, setRegistros] = useKV<RegistroPresenca[]>('chamadas', [])
   const [resultadosParticipacao, setResultadosParticipacao] = useKV('resultados_participacao', [])
   
@@ -347,6 +350,36 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     toast.success('Todas as chamadas da turma foram deletadas')
   }
 
+  const handleExportarChamadas = () => {
+    try {
+      const chamadasRealizadas = getChamadasRealizadas()
+      if (chamadasRealizadas.length === 0) {
+        toast.error('Nenhuma chamada encontrada para exportar')
+        return
+      }
+      
+      const registrosParaExportar = chamadasRealizadas.flatMap((chamada: any) => 
+        chamada.registros.map((registro: any) => ({
+          ...registro,
+          atividadeId: chamada.atividadeId
+        }))
+      )
+      
+      ExcelExporter.exportAttendanceData(
+        registrosParaExportar,
+        alunos,
+        atividades,
+        turmas,
+        professores,
+        `chamadas_${user.role.toLowerCase()}_${new Date().toISOString().split('T')[0]}`
+      )
+      
+      toast.success('Chamadas exportadas com sucesso!')
+    } catch (error) {
+      toast.error('Erro ao exportar chamadas')
+    }
+  }
+
   const atividadesDisponiveis = getAtividadesDisponiveis()
   const alunosDaTurma = getAlunosDaTurma()
   const atividadeAtual = atividades.find((a: any) => a.id === atividadeSelecionada)
@@ -369,6 +402,11 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         </div>
         
         <div className="flex gap-2">
+          <Button variant="outline" onClick={handleExportarChamadas}>
+            <FileSpreadsheet className="mr-2 h-4 w-4" />
+            Exportar Excel
+          </Button>
+          
           <Dialog open={isHistoricoOpen} onOpenChange={setIsHistoricoOpen}>
             <DialogTrigger asChild>
               <Button variant="outline">
