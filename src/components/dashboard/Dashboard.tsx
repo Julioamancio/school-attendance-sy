@@ -23,6 +23,18 @@ export function Dashboard({ user }: DashboardProps) {
   const [atividades] = useKV('atividades', [])
   const [chamadas] = useKV('chamadas', [])
 
+  // Filtrar atividades do usuário
+  const atividadesDoUsuario = user.role === 'ADM' 
+    ? atividades 
+    : atividades.filter((atividade: any) => 
+        user.turmasVinculadas?.includes(atividade.turmaId)
+      )
+
+  // Calcular próximas chamadas baseadas em atividades reais
+  const proximasChamadas = atividadesDoUsuario
+    .filter((atividade: any) => atividade.tipo === 'Participação')
+    .slice(0, 5)
+
   const stats = [
     {
       title: 'Total de Turmas',
@@ -47,7 +59,7 @@ export function Dashboard({ user }: DashboardProps) {
     },
     {
       title: 'Atividades',
-      value: atividades.length,
+      value: atividadesDoUsuario.length,
       icon: <ClipboardText className="h-6 w-6 text-muted-foreground" />,
       description: user.role === 'ADM' ? 'Total de atividades' : 'Suas atividades',
       show: true
@@ -118,13 +130,15 @@ export function Dashboard({ user }: DashboardProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {atividades.length > 0 ? (
+            {atividadesDoUsuario.length > 0 ? (
               <div className="space-y-2">
-                {atividades.slice(0, 3).map((atividade: any, index: number) => (
+                {atividadesDoUsuario.slice(0, 3).map((atividade: any, index: number) => (
                   <div key={index} className="flex justify-between items-center p-2 rounded-lg bg-muted">
                     <div>
                       <p className="font-medium">{atividade.nome}</p>
-                      <p className="text-sm text-muted-foreground">{atividade.turma}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {atividade.turmaNome} - Etapa {atividade.etapa}
+                      </p>
                     </div>
                     <Badge variant="outline">{atividade.tipo}</Badge>
                   </div>
@@ -142,46 +156,54 @@ export function Dashboard({ user }: DashboardProps) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CheckSquare className="h-5 w-5" />
-              Próximas Chamadas
+              Atividades de Participação
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-2">
-              <div className="flex justify-between items-center p-2 rounded-lg bg-muted">
-                <div>
-                  <p className="font-medium">Matemática - Prova</p>
-                  <p className="text-sm text-muted-foreground">9º Ano A</p>
-                </div>
-                <Badge>Hoje</Badge>
+            {proximasChamadas.length > 0 ? (
+              <div className="space-y-2">
+                {proximasChamadas.map((atividade: any, index: number) => (
+                  <div key={index} className="flex justify-between items-center p-2 rounded-lg bg-muted">
+                    <div>
+                      <p className="font-medium">{atividade.nome}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {atividade.turmaNome} - Etapa {atividade.etapa}
+                      </p>
+                    </div>
+                    <Badge>{atividade.pontosMaximos} pts</Badge>
+                  </div>
+                ))}
               </div>
-              <div className="flex justify-between items-center p-2 rounded-lg bg-muted">
-                <div>
-                  <p className="font-medium">História - Seminário</p>
-                  <p className="text-sm text-muted-foreground">8º Ano B</p>
-                </div>
-                <Badge variant="outline">Amanhã</Badge>
-              </div>
-            </div>
+            ) : (
+              <p className="text-muted-foreground text-center py-4">
+                Nenhuma atividade de participação cadastrada
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
 
       {/* Role-specific content */}
-      {user.role === 'PROFESSOR' && user.turmasVinculadas && (
+      {user.role === 'PROFESSOR' && user.turmasVinculadas && user.turmasVinculadas.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Suas Turmas</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid gap-2 md:grid-cols-2">
-              {user.turmasVinculadas.map((turmaId, index) => (
-                <div key={index} className="p-3 rounded-lg bg-muted">
-                  <p className="font-medium">Turma {turmaId}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {Math.floor(Math.random() * 30) + 20} alunos
-                  </p>
-                </div>
-              ))}
+              {user.turmasVinculadas.map((turmaId, index) => {
+                const turma = turmas.find((t: any) => t.id === turmaId)
+                const alunosDaTurma = alunos.filter((a: any) => a.turmaId === turmaId)
+                
+                return (
+                  <div key={index} className="p-3 rounded-lg bg-muted">
+                    <p className="font-medium">{turma?.nome || `Turma ${turmaId}`}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {alunosDaTurma.length} alunos
+                    </p>
+                  </div>
+                )
+              })}
             </div>
           </CardContent>
         </Card>
