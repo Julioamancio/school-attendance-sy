@@ -10,7 +10,6 @@ import {
   TrendingUp
 } from '@phosphor-icons/react'
 import { User } from '../../App'
-import { DynamicLogo } from '../common/DynamicLogo'
 
 interface DashboardProps {
   user: User
@@ -85,19 +84,16 @@ export function Dashboard({ user }: DashboardProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <DynamicLogo size="md" />
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">
-            Bem-vindo ao Sistema
-          </h1>
-          <p className="text-muted-foreground">
-            Olá, {user.name}! {' '}
-            <Badge variant={user.role === 'ADM' ? 'default' : 'secondary'}>
-              {user.role}
-            </Badge>
-          </p>
-        </div>
+      <div>
+        <h1 className="text-3xl font-bold text-foreground">
+          Bem-vindo, {user.name}!
+        </h1>
+        <p className="text-muted-foreground">
+          Sistema de presença escolar {' '}
+          <Badge variant={user.role === 'ADM' ? 'default' : 'secondary'}>
+            {user.role}
+          </Badge>
+        </p>
       </div>
 
       {/* Stats Grid */}
