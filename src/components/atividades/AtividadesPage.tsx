@@ -271,7 +271,6 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                 Nova Atividade
               </Button>
             </DialogTrigger>
-            </DialogTrigger>
             <DialogContent className="max-w-md">
               <DialogHeader>
                 <DialogTitle>
