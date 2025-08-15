@@ -366,16 +366,16 @@ export function AlunosPage({ user }: AlunosPageProps) {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
+              <label className="flex items-center gap-3 cursor-pointer">
                 <Checkbox
                   checked={todosAlunosSelecionados}
                   onCheckedChange={handleSelecionarTodos}
-                  className="h-5 w-5"
+                  className="h-4 w-4"
                 />
-                <span className="text-sm font-medium">
+                <span className="text-sm text-muted-foreground">
                   Selecionar todos ({filteredAlunos.length} alunos)
                 </span>
-              </div>
+              </label>
               
               {alunosSelecionados.length > 0 && (
                 <div className="flex items-center gap-2">

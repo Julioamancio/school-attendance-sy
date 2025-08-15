@@ -447,16 +447,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             {/* Controles de seleção múltipla */}
             <div className="mb-4 p-3 bg-muted rounded-lg">
               <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-3">
+                <label className="flex items-center gap-3 cursor-pointer">
                   <Checkbox
                     checked={todosAlunosSelecionados}
                     onCheckedChange={handleSelecionarTodosAlunos}
-                    className="h-5 w-5"
+                    className="h-4 w-4"
                   />
-                  <span className="text-sm font-medium">
+                  <span className="text-sm text-muted-foreground">
                     Selecionar todos ({alunosDaTurma.length} alunos)
                   </span>
-                </div>
+                </label>
                 
                 {alunosSelecionados.length > 0 && (
                   <div className="flex gap-2">
@@ -507,7 +507,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                         onCheckedChange={(checked) => 
                           handlePresencaChange(aluno.id, checked as boolean)
                         }
-                        className="h-5 w-5"
+                        className="h-4 w-4"
                       />
                       <div>
                         <p className="font-medium">{aluno.nome}</p>
