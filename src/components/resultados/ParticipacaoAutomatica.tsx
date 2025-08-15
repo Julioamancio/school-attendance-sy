@@ -131,7 +131,7 @@ export function ParticipacaoAutomatica({ user }: ParticipacaoAutomaticaProps) {
             </SelectTrigger>
             <SelectContent>
               {atividadesParticipacao.map((atividade: any) => (
-                <SelectItem key={atividade.id} value={atividade.id}>
+                <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
                   <div className="flex items-center gap-2">
                     <span>{atividade.nome}</span>
                     <Badge variant="outline">{atividade.turmaNome}</Badge>

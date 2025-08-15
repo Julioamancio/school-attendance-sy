@@ -53,7 +53,7 @@ export function BackupPage({ user }: BackupPageProps) {
   
   const [isExporting, setIsExporting] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
-  const [selectedTurma, setSelectedTurma] = useState('')
+  const [selectedTurma, setSelectedTurma] = useState('all')
   const [selectedActivities, setSelectedActivities] = useState<string[]>([])
   const [exportType, setExportType] = useState<'complete' | 'attendance' | 'results'>('attendance')
   const [dateRange, setDateRange] = useState({ start: '', end: '' })
@@ -80,7 +80,7 @@ export function BackupPage({ user }: BackupPageProps) {
     let filteredAtividades = atividades
 
     // Filtrar por turma
-    if (selectedTurma) {
+    if (selectedTurma && selectedTurma !== 'all') {
       filteredAlunos = alunos.filter((aluno: any) => aluno.turmaId === selectedTurma)
       filteredAtividades = atividades.filter((atividade: any) => atividade.turmaId === selectedTurma)
       
@@ -171,7 +171,7 @@ export function BackupPage({ user }: BackupPageProps) {
     
     try {
       const { filteredChamadas, filteredAlunos, filteredAtividades } = getFilteredData()
-      const turmaName = selectedTurma ? turmas.find((t: any) => t.id === selectedTurma)?.nome : undefined
+      const turmaName = selectedTurma && selectedTurma !== 'all' ? turmas.find((t: any) => t.id === selectedTurma)?.nome : undefined
       
       if (exportType === 'complete') {
         const backupData = generateFullBackup()
@@ -239,7 +239,7 @@ export function BackupPage({ user }: BackupPageProps) {
   }
 
   const getTurmaAtividades = () => {
-    if (!selectedTurma) return []
+    if (!selectedTurma || selectedTurma === 'all') return []
     return atividades.filter((atividade: any) => atividade.turmaId === selectedTurma)
   }
 
@@ -395,9 +395,9 @@ export function BackupPage({ user }: BackupPageProps) {
                     <SelectValue placeholder="Todas as turmas" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Todas as turmas</SelectItem>
+                    <SelectItem value="all">Todas as turmas</SelectItem>
                     {turmas.map((turma: any) => (
-                      <SelectItem key={turma.id} value={turma.id}>
+                      <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
                         {turma.nome}
                       </SelectItem>
                     ))}
@@ -406,7 +406,7 @@ export function BackupPage({ user }: BackupPageProps) {
               </div>
 
               {/* Filtro por atividades */}
-              {selectedTurma && turmaAtividades.length > 0 && (
+              {selectedTurma && selectedTurma !== 'all' && turmaAtividades.length > 0 && (
                 <div>
                   <label className="text-sm font-medium">Atividades Específicas (opcional):</label>
                   <div className="mt-2 space-y-2 max-h-40 overflow-y-auto border rounded-lg p-3">

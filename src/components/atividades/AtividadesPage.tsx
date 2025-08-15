@@ -252,7 +252,7 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
                   </SelectTrigger>
                   <SelectContent>
                     {turmasDisponiveis.map((turma: any) => (
-                      <SelectItem key={turma.id} value={turma.id}>
+                      <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
                         {turma.nome}
                       </SelectItem>
                     ))}

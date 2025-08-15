@@ -195,7 +195,7 @@ export function TurmasPage({ user }: TurmasPageProps) {
                   <SelectContent>
                     <SelectItem value="none">Nenhum professor</SelectItem>
                     {professores.map((professor: any) => (
-                      <SelectItem key={professor.id} value={professor.id}>
+                      <SelectItem key={professor.id} value={professor.id || `prof-${professor.nome}`}>
                         {professor.nome}
                       </SelectItem>
                     ))}

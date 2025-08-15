@@ -259,7 +259,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
                     </SelectTrigger>
                     <SelectContent>
                       {turmas.map((turma: any) => (
-                        <SelectItem key={turma.id} value={turma.id}>
+                        <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
                           {turma.nome}
                         </SelectItem>
                       ))}
@@ -328,7 +328,7 @@ export function AlunosPage({ user }: AlunosPageProps) {
             <SelectContent>
               <SelectItem value="all">Todas as turmas</SelectItem>
               {turmas.map((turma: any) => (
-                <SelectItem key={turma.id} value={turma.id}>
+                <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
                   {turma.nome}
                 </SelectItem>
               ))}

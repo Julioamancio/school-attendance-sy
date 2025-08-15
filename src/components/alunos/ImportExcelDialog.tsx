@@ -181,7 +181,7 @@ export function ImportExcelDialog({ isOpen, onClose, turmas, alunos, onImport }:
               </SelectTrigger>
               <SelectContent>
                 {turmas.map((turma: any) => (
-                  <SelectItem key={turma.id} value={turma.id}>
+                  <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
                     {turma.nome} - {turma.ano} ({turma.periodo})
                   </SelectItem>
                 ))}
