@@ -29,7 +29,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [salvando, setSalvando] = useState(false)
   const [isChamadaLoteOpen, setIsChamadaLoteOpen] = useState(false)
   const [isHistoricoOpen, setIsHistoricoOpen] = useState(false)
-  const [etapaSelecionada, setEtapaSelecionada] = useState('')
+  const [turmaSelecionadaLote, setTurmaSelecionadaLote] = useState('')
   const [alunosSelecionados, setAlunosSelecionados] = useState<string[]>([])
   
   const dataAtual = new Date().toLocaleDateString('pt-BR', {
@@ -121,32 +121,35 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   }
 
   const handleChamadaLote = () => {
-    if (!etapaSelecionada) {
-      toast.error('Selecione uma etapa')
+    if (!turmaSelecionadaLote) {
+      toast.error('Selecione uma turma')
       return
     }
 
-    // Filtrar atividades da etapa selecionada
-    const atividadesDaEtapa = atividades.filter((atividade: any) => 
-      atividade.etapa === etapaSelecionada &&
+    // Filtrar atividades da turma selecionada
+    const atividadesDaTurma = atividades.filter((atividade: any) => 
+      atividade.turmaId === turmaSelecionadaLote &&
       (user.role === 'ADM' || atividade.professorId === user.id)
     )
 
     console.log('Debug Chamada em Lote:', {
-      etapaSelecionada,
+      turmaSelecionadaLote,
       totalAtividades: atividades.length,
-      atividadesDaEtapa: atividadesDaEtapa.length,
-      atividades: atividades.map((a: any) => ({ nome: a.nome, etapa: a.etapa, tipo: a.tipo }))
+      atividadesDaTurma: atividadesDaTurma.length,
+      atividades: atividades.map((a: any) => ({ nome: a.nome, turmaId: a.turmaId, tipo: a.tipo, etapa: a.etapa }))
     })
 
-    if (atividadesDaEtapa.length === 0) {
-      toast.error(`Nenhuma atividade encontrada para a etapa ${etapaSelecionada}. Verifique se existem atividades cadastradas para esta etapa.`)
+    if (atividadesDaTurma.length === 0) {
+      const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome || 'turma selecionada'
+      toast.error(`Nenhuma atividade encontrada para a ${turmaNome}. Verifique se existem atividades cadastradas para esta turma.`)
       return
     }
 
-    // Simular chamada em lote
+    // Verificar se já existem registros e calcular pontos
     let totalRegistros = 0
-    atividadesDaEtapa.forEach((atividade: any) => {
+    let pontosAtribuidos = 0
+    
+    atividadesDaTurma.forEach((atividade: any) => {
       const alunosDaTurmaAtividade = alunos.filter((aluno: any) => aluno.turmaId === atividade.turmaId)
       
       const novosRegistros: RegistroPresenca[] = alunosDaTurmaAtividade.map((aluno: any) => ({
@@ -166,11 +169,35 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         return [...registrosFiltrados, ...novosRegistros]
       })
 
+      // Se for atividade de participação, calcular pontos automaticamente
+      if (atividade.tipo === 'Participação') {
+        const alunosIds = alunosDaTurmaAtividade.map((aluno: any) => aluno.id)
+        const novosResultados = calcularResultadosAtividade(
+          atividade,
+          novosRegistros,
+          alunosIds
+        )
+        
+        // Remover resultados antigos desta atividade e adicionar novos
+        setResultadosParticipacao((currentResults: any[]) => {
+          const resultadosFiltrados = currentResults.filter((r: any) => r.atividadeId !== atividade.id)
+          return [...resultadosFiltrados, ...novosResultados]
+        })
+        
+        pontosAtribuidos += novosResultados.length
+      }
+
       totalRegistros += novosRegistros.length
     })
 
     setIsChamadaLoteOpen(false)
-    toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados para ${atividadesDaEtapa.length} atividade(s) da etapa ${etapaSelecionada}`)
+    const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome || 'turma'
+    
+    if (pontosAtribuidos > 0) {
+      toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados e ${pontosAtribuidos} pontos de participação atribuídos para ${atividadesDaTurma.length} atividade(s) da ${turmaNome}`)
+    } else {
+      toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados para ${atividadesDaTurma.length} atividade(s) da ${turmaNome}`)
+    }
   }
 
   const handleSalvarChamada = async () => {
@@ -218,7 +245,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           return [...resultadosFiltrados, ...novosResultados]
         })
         
-        toast.success(`Chamada salva e pontuação de participação calculada automaticamente!`)
+        const alunosComPontos = novosResultados.filter((r: any) => r.pontosCalculados > 0).length
+        const totalPresentes = Object.values(presencas).filter(Boolean).length
+        toast.success(`Chamada salva! ${totalPresentes}/${alunosDaTurma.length} presentes. ${alunosComPontos} aluno(s) receberam pontos de participação.`)
       } else {
         const totalPresentes = Object.values(presencas).filter(Boolean).length
         const totalAlunos = alunosDaTurma.length
@@ -299,6 +328,8 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               atividadeId: registro.atividadeId,
               nomeAtividade: atividade.nome,
               turmaNome: atividade.turmaNome,
+              etapa: atividade.etapa,
+              tipoAtividade: atividade.tipo,
               data: registro.data,
               registros: [{
                 ...registro,
@@ -438,6 +469,10 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                                 <CardTitle className="text-base">{chamada.nomeAtividade}</CardTitle>
                                 <div className="flex items-center gap-2 mt-1">
                                   <Badge variant="outline">{chamada.turmaNome}</Badge>
+                                  <Badge variant="default" className="bg-blue-100 text-blue-700 hover:bg-blue-200">
+                                    Etapa {chamada.etapa}
+                                  </Badge>
+                                  <Badge variant="secondary">{chamada.tipoAtividade}</Badge>
                                   <Badge variant="secondary">
                                     {new Date(chamada.data).toLocaleDateString('pt-BR')}
                                   </Badge>
@@ -495,51 +530,92 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Chamada em Lote por Etapa</DialogTitle>
+                <DialogTitle>Chamada em Lote por Turma</DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
                 <div>
-                  <label className="text-sm font-medium">Selecione a etapa:</label>
-                  <Select value={etapaSelecionada} onValueChange={setEtapaSelecionada}>
+                  <label className="text-sm font-medium">Selecione a turma:</label>
+                  <Select value={turmaSelecionadaLote} onValueChange={setTurmaSelecionadaLote}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Escolha uma etapa" />
+                      <SelectValue placeholder="Escolha uma turma" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="1">Etapa 1</SelectItem>
-                      <SelectItem value="2">Etapa 2</SelectItem>
-                      <SelectItem value="3">Etapa 3</SelectItem>
+                      {(() => {
+                        // Filtrar turmas que têm atividades do usuário
+                        const turmasComAtividades = turmas.filter((turma: any) => {
+                          return atividades.some((atividade: any) => 
+                            atividade.turmaId === turma.id &&
+                            (user.role === 'ADM' || atividade.professorId === user.id)
+                          )
+                        })
+                        
+                        return turmasComAtividades.map((turma: any) => (
+                          <SelectItem key={turma.id} value={turma.id}>
+                            {turma.nome}
+                          </SelectItem>
+                        ))
+                      })()}
                     </SelectContent>
                   </Select>
                 </div>
                 
-                {etapaSelecionada && (
+                {turmaSelecionadaLote && (
                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
-                      <Calendar className="h-4 w-4 text-blue-600" />
+                      <Users className="h-4 w-4 text-blue-600" />
                       <span className="text-sm font-medium text-blue-700">Atividades Encontradas</span>
                     </div>
-                    <p className="text-sm text-blue-600">
+                    <div className="space-y-2">
                       {(() => {
-                        const atividadesEtapa = atividades.filter((atividade: any) => 
-                          atividade.etapa === etapaSelecionada &&
+                        const atividadesTurma = atividades.filter((atividade: any) => 
+                          atividade.turmaId === turmaSelecionadaLote &&
                           (user.role === 'ADM' || atividade.professorId === user.id)
                         )
-                        return atividadesEtapa.length > 0 
-                          ? `${atividadesEtapa.length} atividade(s) serão processadas na etapa ${etapaSelecionada}`
-                          : `Nenhuma atividade encontrada na etapa ${etapaSelecionada}`
+                        const turmaNome = turmas.find((t: any) => t.id === turmaSelecionadaLote)?.nome
+                        
+                        if (atividadesTurma.length === 0) {
+                          return (
+                            <p className="text-sm text-red-600">
+                              Nenhuma atividade encontrada na {turmaNome}
+                            </p>
+                          )
+                        }
+                        
+                        return (
+                          <>
+                            <p className="text-sm text-blue-600">
+                              <strong>{atividadesTurma.length} atividade(s)</strong> serão processadas na {turmaNome}
+                            </p>
+                            <div className="text-xs text-blue-500 space-y-1">
+                              {atividadesTurma.map((atividade: any) => (
+                                <div key={atividade.id} className="flex items-center justify-between">
+                                  <span>• {atividade.nome}</span>
+                                  <div className="flex gap-1">
+                                    <Badge variant="outline" className="text-xs">
+                                      Etapa {atividade.etapa}
+                                    </Badge>
+                                    <Badge variant="secondary" className="text-xs">
+                                      {atividade.tipo}
+                                    </Badge>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </>
+                        )
                       })()}
-                    </p>
+                    </div>
                   </div>
                 )}
                 
                 <div className="p-4 bg-muted rounded-lg">
                   <div className="flex items-center gap-2 mb-2">
-                    <Calendar className="h-4 w-4 text-blue-600" />
-                    <span className="text-sm font-medium">Chamada Automática</span>
+                    <Zap className="h-4 w-4 text-blue-600" />
+                    <span className="text-sm font-medium">Chamada Automática por Turma</span>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    Esta opção marcará presença para todos os alunos em todas as atividades da etapa selecionada. 
-                    Você pode ajustar individualmente depois.
+                    Esta opção marcará presença para todos os alunos em todas as atividades da turma selecionada. 
+                    Para atividades de participação, os pontos serão calculados automaticamente.
                   </p>
                 </div>
                 
