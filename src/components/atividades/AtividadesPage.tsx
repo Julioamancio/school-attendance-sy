@@ -534,128 +534,129 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
       )}
 
       {selectedTurmaId && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredAtividades.map((atividade) => {
-            return (
-              <Card key={atividade.id} className={selectedAtividades.includes(atividade.id) ? 'ring-2 ring-primary' : ''}>
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        checked={selectedAtividades.includes(atividade.id)}
-                        onCheckedChange={() => handleSelectAtividade(atividade.id)}
-                      />
-                      <CardTitle className="text-lg">{atividade.nome}</CardTitle>
-                    </div>
-                    <Badge variant={
-                      atividade.tipo === 'Comum' ? 'default' :
-                      atividade.tipo === 'Participação' ? 'secondary' :
-                      'outline'
-                    }>
-                      {atividade.tipo}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3 mb-4">
-                    <div className="flex items-center gap-2">
-                      <ClipboardText className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{atividade.turmaNome}</span>
-                    </div>
-                    
-                    <div className="flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">
-                        {new Date(atividade.dataInicio).toLocaleDateString('pt-BR')} - {new Date(atividade.dataFim).toLocaleDateString('pt-BR')}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs bg-muted px-2 py-1 rounded">
-                        {atividade.etapa}ª Etapa
-                      </span>
-                      <span className="text-xs bg-muted px-2 py-1 rounded">
-                        {atividade.diaSemana}s
-                      </span>
-                    </div>
-                    
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">
-                        {atividade.quantidadeAulas} aulas
-                      </span>
-                    </div>
-                    
-                    {atividade.descricao && (
-                      <p className="text-sm text-muted-foreground">
-                        {atividade.descricao}
-                      </p>
-                    )}
-                    
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">Pontos máximos:</span>
-                      <Badge variant="outline">{atividade.pontosMaximos}</Badge>
-                    </div>
-
-                    {atividade.tipo === 'Participação' && (
-                      <div className="p-2 bg-blue-50 border border-blue-200 rounded text-xs text-blue-700">
-                        <strong>Atividade de Participação:</strong> Pontos calculados automaticamente baseados na presença
+        <div>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {filteredAtividades.map((atividade) => {
+              return (
+                <Card key={atividade.id} className={selectedAtividades.includes(atividade.id) ? 'ring-2 ring-primary' : ''}>
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          checked={selectedAtividades.includes(atividade.id)}
+                          onCheckedChange={() => handleSelectAtividade(atividade.id)}
+                        />
+                        <CardTitle className="text-lg">{atividade.nome}</CardTitle>
                       </div>
-                    )}
-                  </div>
-                  
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleEdit(atividade)}
-                      className="flex-1"
-                    >
-                      <Pencil className="h-4 w-4 mr-1" />
-                      Editar
-                    </Button>
-                    
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDuplicate(atividade)}
-                      className="text-blue-600 hover:bg-blue-50"
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                    
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDelete(atividade.id)}
-                      className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
+                      <Badge variant={
+                        atividade.tipo === 'Comum' ? 'default' :
+                        atividade.tipo === 'Participação' ? 'secondary' :
+                        'outline'
+                      }>
+                        {atividade.tipo}
+                      </Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3 mb-4">
+                      <div className="flex items-center gap-2">
+                        <ClipboardText className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm">{atividade.turmaNome}</span>
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
+                        <Calendar className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm">
+                          {new Date(atividade.dataInicio).toLocaleDateString('pt-BR')} - {new Date(atividade.dataFim).toLocaleDateString('pt-BR')}
+                        </span>
+                      </div>
 
-        {filteredAtividades.length === 0 && selectedTurmaId && (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-8">
-              <ClipboardText className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-center">
-                {searchTerm ? 'Nenhuma atividade encontrada' : 'Nenhuma atividade cadastrada para esta turma'}
-              </p>
-              {!searchTerm && (
-                <p className="text-sm text-muted-foreground mt-2">
-                  Clique em "Nova Atividade" para começar
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs bg-muted px-2 py-1 rounded">
+                          {atividade.etapa}ª Etapa
+                        </span>
+                        <span className="text-xs bg-muted px-2 py-1 rounded">
+                          {atividade.diaSemana}s
+                        </span>
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm">
+                          {atividade.quantidadeAulas} aulas
+                        </span>
+                      </div>
+                      
+                      {atividade.descricao && (
+                        <p className="text-sm text-muted-foreground">
+                          {atividade.descricao}
+                        </p>
+                      )}
+                      
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">Pontos máximos:</span>
+                        <Badge variant="outline">{atividade.pontosMaximos}</Badge>
+                      </div>
+
+                      {atividade.tipo === 'Participação' && (
+                        <div className="p-2 bg-blue-50 border border-blue-200 rounded text-xs text-blue-700">
+                          <strong>Atividade de Participação:</strong> Pontos calculados automaticamente baseados na presença
+                        </div>
+                      )}
+                    </div>
+                    
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleEdit(atividade)}
+                        className="flex-1"
+                      >
+                        <Pencil className="h-4 w-4 mr-1" />
+                        Editar
+                      </Button>
+                      
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDuplicate(atividade)}
+                        className="text-blue-600 hover:bg-blue-50"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                      
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDelete(atividade.id)}
+                        className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+
+          {filteredAtividades.length === 0 && selectedTurmaId && (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <ClipboardText className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground text-center">
+                  {searchTerm ? 'Nenhuma atividade encontrada' : 'Nenhuma atividade cadastrada para esta turma'}
                 </p>
-              )}
-            </CardContent>
-          </Card>
-        )}
-      </div>
+                {!searchTerm && (
+                  <p className="text-sm text-muted-foreground mt-2">
+                    Clique em "Nova Atividade" para começar
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
     </div>
   )
 }
