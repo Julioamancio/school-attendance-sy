@@ -583,6 +583,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                     <span>{atividade.nome}</span>
                     <Badge variant="outline">{atividade.turmaNome}</Badge>
                     <Badge variant="secondary">{atividade.tipo}</Badge>
+                    <Badge variant="default" className="bg-blue-100 text-blue-700 hover:bg-blue-200">
+                      Etapa {atividade.etapa}
+                    </Badge>
                   </div>
                 </SelectItem>
               ))}
@@ -591,10 +594,14 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           
           {atividadeAtual && (
             <div className="mt-4 p-4 bg-muted rounded-lg">
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-4 text-sm">
                 <div>
                   <span className="text-muted-foreground">Turma:</span>
                   <p className="font-medium">{atividadeAtual.turmaNome}</p>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Etapa:</span>
+                  <p className="font-medium text-blue-700">Etapa {atividadeAtual.etapa}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Período:</span>
