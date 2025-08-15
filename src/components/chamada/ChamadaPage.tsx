@@ -5,8 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { CheckSquare, Clock, Users, Save, Calculator } from '@phosphor-icons/react'
+import { CheckSquare, Clock, Users, Save, Calculator, CheckCircle, XCircle, Zap, Calendar } from '@phosphor-icons/react'
 import { User } from '../../App'
 import { calcularPontuacaoParticipacao, calcularResultadosAtividade, type RegistroPresenca } from '../../lib/participacao-automatica'
 
@@ -23,6 +24,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [atividadeSelecionada, setAtividadeSelecionada] = useState('')
   const [presencas, setPresencas] = useState<Record<string, boolean>>({})
   const [salvando, setSalvando] = useState(false)
+  const [isChamadaLoteOpen, setIsChamadaLoteOpen] = useState(false)
+  const [etapaSelecionada, setEtapaSelecionada] = useState('')
+  const [alunosSelecionados, setAlunosSelecionados] = useState<string[]>([])
 
   const getAtividadesDisponiveis = () => {
     if (user.role === 'ADM') {
@@ -67,6 +71,88 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       ...prev,
       [alunoId]: presente
     }))
+  }
+
+  const handleSelecionarTodosAlunos = (checked: boolean) => {
+    const alunosDaTurma = getAlunosDaTurma()
+    if (checked) {
+      const idsAlunos = alunosDaTurma.map((aluno: any) => aluno.id)
+      setAlunosSelecionados(idsAlunos)
+    } else {
+      setAlunosSelecionados([])
+    }
+  }
+
+  const handleSelecionarAluno = (alunoId: string, checked: boolean) => {
+    if (checked) {
+      setAlunosSelecionados(prev => [...prev, alunoId])
+    } else {
+      setAlunosSelecionados(prev => prev.filter(id => id !== alunoId))
+    }
+  }
+
+  const handleMarcarTodosPresentes = () => {
+    const novasPresencas: Record<string, boolean> = {}
+    alunosSelecionados.forEach(alunoId => {
+      novasPresencas[alunoId] = true
+    })
+    setPresencas(prev => ({ ...prev, ...novasPresencas }))
+    toast.success(`${alunosSelecionados.length} aluno(s) marcado(s) como presente(s)`)
+  }
+
+  const handleMarcarTodosAusentes = () => {
+    const novasPresencas: Record<string, boolean> = {}
+    alunosSelecionados.forEach(alunoId => {
+      novasPresencas[alunoId] = false
+    })
+    setPresencas(prev => ({ ...prev, ...novasPresencas }))
+    toast.success(`${alunosSelecionados.length} aluno(s) marcado(s) como ausente(s)`)
+  }
+
+  const handleChamadaLote = () => {
+    if (!etapaSelecionada) {
+      toast.error('Selecione uma etapa')
+      return
+    }
+
+    // Filtrar atividades da etapa selecionada
+    const atividadesDaEtapa = atividades.filter((atividade: any) => 
+      atividade.etapa === parseInt(etapaSelecionada) &&
+      (user.role === 'ADM' || atividade.professorId === user.id)
+    )
+
+    if (atividadesDaEtapa.length === 0) {
+      toast.error('Nenhuma atividade encontrada para esta etapa')
+      return
+    }
+
+    // Simular chamada em lote
+    let totalRegistros = 0
+    atividadesDaEtapa.forEach((atividade: any) => {
+      const alunosDaTurmaAtividade = alunos.filter((aluno: any) => aluno.turmaId === atividade.turmaId)
+      
+      const novosRegistros: RegistroPresenca[] = alunosDaTurmaAtividade.map((aluno: any) => ({
+        id: `${atividade.id}-${aluno.id}-${Date.now()}-lote`,
+        atividadeId: atividade.id,
+        alunoId: aluno.id,
+        presente: true, // Por padrão marca todos como presentes na chamada em lote
+        data: new Date().toISOString().split('T')[0],
+        professorId: user.id
+      }))
+
+      setRegistros((currentRegistros) => {
+        // Remove registros existentes desta atividade
+        const registrosFiltrados = currentRegistros.filter((registro) => 
+          registro.atividadeId !== atividade.id
+        )
+        return [...registrosFiltrados, ...novosRegistros]
+      })
+
+      totalRegistros += novosRegistros.length
+    })
+
+    setIsChamadaLoteOpen(false)
+    toast.success(`Chamada em lote realizada! ${totalRegistros} registros criados para ${atividadesDaEtapa.length} atividade(s) da etapa ${etapaSelecionada}`)
   }
 
   const handleSalvarChamada = async () => {
@@ -177,6 +263,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const alunosDaTurma = getAlunosDaTurma()
   const atividadeAtual = atividades.find((a: any) => a.id === atividadeSelecionada)
   const jaTemRegistros = getRegistrosExistentes().length > 0
+  const todosAlunosSelecionados = alunosDaTurma.length > 0 && alunosDaTurma.every((aluno: any) => alunosSelecionados.includes(aluno.id))
 
   return (
     <div className="space-y-6">
@@ -186,12 +273,63 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
         </div>
         
-        {atividadeSelecionada && (
-          <Button onClick={handleSalvarChamada} disabled={salvando}>
-            <Save className="mr-2 h-4 w-4" />
-            {salvando ? 'Salvando...' : 'Salvar Chamada'}
-          </Button>
-        )}
+        <div className="flex gap-2">
+          <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Zap className="mr-2 h-4 w-4" />
+                Chamada em Lote
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Chamada em Lote por Etapa</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <label className="text-sm font-medium">Selecione a etapa:</label>
+                  <Select value={etapaSelecionada} onValueChange={setEtapaSelecionada}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Escolha uma etapa" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">Etapa 1</SelectItem>
+                      <SelectItem value="2">Etapa 2</SelectItem>
+                      <SelectItem value="3">Etapa 3</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="p-4 bg-muted rounded-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Calendar className="h-4 w-4 text-blue-600" />
+                    <span className="text-sm font-medium">Chamada Automática</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Esta opção marcará presença para todos os alunos em todas as atividades da etapa selecionada. 
+                    Você pode ajustar individualmente depois.
+                  </p>
+                </div>
+                
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={() => setIsChamadaLoteOpen(false)}>
+                    Cancelar
+                  </Button>
+                  <Button onClick={handleChamadaLote}>
+                    Executar Chamada em Lote
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {atividadeSelecionada && (
+            <Button onClick={handleSalvarChamada} disabled={salvando}>
+              <Save className="mr-2 h-4 w-4" />
+              {salvando ? 'Salvando...' : 'Salvar Chamada'}
+            </Button>
+          )}
+        </div>
       </div>
 
       <Card>
@@ -263,26 +401,80 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 <Users className="h-5 w-5" />
                 Lista de Presença
               </CardTitle>
-              {jaTemRegistros && (
-                <Badge variant="outline" className="text-xs">
-                  <Clock className="h-3 w-3 mr-1" />
-                  Já registrado
-                </Badge>
-              )}
+              <div className="flex items-center gap-2">
+                {jaTemRegistros && (
+                  <Badge variant="outline" className="text-xs">
+                    <Clock className="h-3 w-3 mr-1" />
+                    Já registrado
+                  </Badge>
+                )}
+                {alunosSelecionados.length > 0 && (
+                  <Badge variant="secondary" className="text-xs">
+                    {alunosSelecionados.length} selecionado(s)
+                  </Badge>
+                )}
+              </div>
             </div>
           </CardHeader>
           <CardContent>
+            {/* Controles de seleção múltipla */}
+            <div className="mb-4 p-3 bg-muted rounded-lg">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    checked={todosAlunosSelecionados}
+                    onCheckedChange={handleSelecionarTodosAlunos}
+                    className="h-5 w-5"
+                  />
+                  <span className="text-sm font-medium">
+                    Selecionar todos ({alunosDaTurma.length} alunos)
+                  </span>
+                </div>
+                
+                {alunosSelecionados.length > 0 && (
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleMarcarTodosPresentes}
+                    >
+                      <CheckCircle className="h-4 w-4 mr-1" />
+                      Marcar Presentes
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleMarcarTodosAusentes}
+                    >
+                      <XCircle className="h-4 w-4 mr-1" />
+                      Marcar Ausentes
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="space-y-3">
               {alunosDaTurma.map((aluno: any) => {
                 const presente = presencas[aluno.id] || false
                 const pontos = calcularPontuacao(aluno.id)
+                const alunoSelecionado = alunosSelecionados.includes(aluno.id)
                 
                 return (
                   <div
                     key={aluno.id}
-                    className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
+                    className={`flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors ${
+                      alunoSelecionado ? 'ring-2 ring-primary' : ''
+                    }`}
                   >
                     <div className="flex items-center gap-3">
+                      <Checkbox
+                        checked={alunoSelecionado}
+                        onCheckedChange={(checked) => 
+                          handleSelecionarAluno(aluno.id, checked as boolean)
+                        }
+                        className="h-4 w-4"
+                      />
                       <Checkbox
                         checked={presente}
                         onCheckedChange={(checked) => 
