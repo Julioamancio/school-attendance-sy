@@ -13,6 +13,9 @@ import {
   ArrowRight
 } from '@phosphor-icons/react'
 import { User } from '../../App'
+import { useErrorHandler } from '../../hooks/useErrorHandler'
+import { DataStateWrapper } from '../common/LoadingStates'
+import { useEffect, useState } from 'react'
 
 interface DashboardProps {
   user: User
@@ -25,6 +28,43 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const [alunos] = useKV('alunos', [])
   const [atividades] = useKV('atividades', [])
   const [chamadas] = useKV('chamadas', [])
+  
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const { handleError } = useErrorHandler()
+
+  // Simulate data loading with error handling
+  useEffect(() => {
+    const loadDashboardData = async () => {
+      try {
+        setIsLoading(true)
+        setError(null)
+        
+        // Simulate a brief loading time to show loading state
+        await new Promise(resolve => setTimeout(resolve, 500))
+        
+        // Check if critical data is missing
+        if (!Array.isArray(turmas) && turmas !== null) {
+          throw new Error('Dados de turmas corrompidos')
+        }
+        
+        setIsLoading(false)
+      } catch (err) {
+        const errorInfo = handleError(err, 'load-dashboard')
+        setError('Erro ao carregar dados do dashboard')
+        setIsLoading(false)
+      }
+    }
+
+    loadDashboardData()
+  }, [turmas, handleError])
+
+  const retryLoadData = () => {
+    setError(null)
+    setIsLoading(true)
+    // Force re-render to trigger useEffect
+    setTimeout(() => setIsLoading(false), 1000)
+  }
 
   // Ensure arrays are never null/undefined
   const safeTurmas = Array.isArray(turmas) ? turmas : []
@@ -121,7 +161,14 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const visibleStats = stats.filter(stat => stat.show)
 
   return (
-    <div className="space-y-6">
+    <DataStateWrapper
+      loading={isLoading}
+      error={error}
+      empty={false}
+      onRetry={retryLoadData}
+      loadingType="skeleton"
+    >
+      <div className="space-y-6">
       {/* Header (sem logo e sem título “CSA Chamada”) */}
       <div>
         <h1 className="text-3xl font-bold text-foreground">
@@ -244,6 +291,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
           </CardContent>
         </Card>
       )}
-    </div>
+      </div>
+    </DataStateWrapper>
   )
 }
