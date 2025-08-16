@@ -1,5 +1,6 @@
 import { useKV } from '@github/spark/hooks'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { 
   Users, 
@@ -7,15 +8,18 @@ import {
   Student, 
   ClipboardText, 
   CheckSquare,
-  TrendingUp
+  TrendingUp,
+  TrendUp,
+  ArrowRight
 } from '@phosphor-icons/react'
 import { User } from '../../App'
 
 interface DashboardProps {
   user: User
+  onPageChange?: (page: 'analytics') => void
 }
 
-export function Dashboard({ user }: DashboardProps) {
+export function Dashboard({ user, onPageChange }: DashboardProps) {
   const [turmas] = useKV('turmas', [])
   const [professores] = useKV('professores', [])
   const [alunos] = useKV('alunos', [])
@@ -29,29 +33,32 @@ export function Dashboard({ user }: DashboardProps) {
         user.turmasVinculadas?.includes(atividade.turmaId)
       )
 
-  // Filtrar registros de presença por usuário 
-  const registrosDoUsuario = user.role === 'ADM' 
+  // Filtrar registros de chamada por usuário 
+  const chamadasDoUsuario = user.role === 'ADM' 
     ? chamadas 
-    : chamadas.filter((registro: any) => {
-        // Para professores, verificar se o registro pertence ao professor logado
-        return registro.professorId === user.id
+    : chamadas.filter((chamada: any) => {
+        // Para professores, verificar se a chamada pertence a uma turma vinculada
+        return user.turmasVinculadas?.includes(chamada.turmaId)
       })
 
-  // Contar sessões de chamada únicas (agrupadas por atividade + data)
+  // Contar sessões de chamada únicas
   const contarSessoesChamada = () => {
-    const sessoesUnicas = new Set()
-    registrosDoUsuario.forEach((registro: any) => {
-      sessoesUnicas.add(`${registro.atividadeId}-${registro.data}`)
-    })
-    return sessoesUnicas.size
+    return chamadasDoUsuario.length
   }
 
-  // Calcular taxa de presença baseada nos registros do usuário
+  // Calcular taxa de presença baseada nas chamadas do usuário
   const calcularTaxaPresenca = () => {
-    if (registrosDoUsuario.length === 0) return '0%'
+    if (chamadasDoUsuario.length === 0) return '0%'
     
-    const totalPresencas = registrosDoUsuario.filter((registro: any) => registro.presente).length
-    const totalRegistros = registrosDoUsuario.length
+    let totalPresencas = 0
+    let totalRegistros = 0
+    
+    chamadasDoUsuario.forEach((chamada: any) => {
+      Object.values(chamada.presencas).forEach((presente: any) => {
+        if (presente) totalPresencas++
+        totalRegistros++
+      })
+    })
     
     if (totalRegistros === 0) return '0%'
     return Math.round((totalPresencas / totalRegistros) * 100) + '%'
@@ -97,7 +104,7 @@ export function Dashboard({ user }: DashboardProps) {
       title: 'Taxa de Presença',
       value: calcularTaxaPresenca(),
       icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
-      description: registrosDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
+      description: chamadasDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
       show: true
     }
   ]
@@ -156,6 +163,71 @@ export function Dashboard({ user }: DashboardProps) {
                   </div>
                 )
               })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Analytics Preview Section */}
+      {chamadasDoUsuario.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <TrendUp className="h-5 w-5" />
+                Análise de Frequência
+              </CardTitle>
+              <p className="text-sm text-muted-foreground mt-1">
+                Visualize relatórios detalhados de presença
+              </p>
+            </div>
+            {onPageChange && (
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => onPageChange('analytics')}
+                className="flex items-center gap-2"
+              >
+                Ver Relatórios
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="p-4 rounded-lg bg-green-50 border border-green-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-green-800">Taxa Geral</p>
+                    <p className="text-2xl font-bold text-green-900">{calcularTaxaPresenca()}</p>
+                  </div>
+                  <TrendingUp className="h-8 w-8 text-green-600" />
+                </div>
+              </div>
+              
+              <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-blue-800">Chamadas</p>
+                    <p className="text-2xl font-bold text-blue-900">{contarSessoesChamada()}</p>
+                  </div>
+                  <CheckSquare className="h-8 w-8 text-blue-600" />
+                </div>
+              </div>
+              
+              <div className="p-4 rounded-lg bg-purple-50 border border-purple-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-purple-800">Presentes</p>
+                    <p className="text-2xl font-bold text-purple-900">
+                      {chamadasDoUsuario.reduce((total: number, chamada: any) => {
+                        return total + Object.values(chamada.presencas).filter(Boolean).length
+                      }, 0)}
+                    </p>
+                  </div>
+                  <Users className="h-8 w-8 text-purple-600" />
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>

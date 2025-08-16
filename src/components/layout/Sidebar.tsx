@@ -9,6 +9,7 @@ import {
   ClipboardText, 
   CheckSquare, 
   ChartBar,
+  TrendUp,
   Gear,
   SignOut,
   X
@@ -73,6 +74,12 @@ const navItems: NavItem[] = [
     id: 'resultados',
     label: 'Resultados',
     icon: <ChartBar size={20} />,
+    roles: ['ADM', 'PROFESSOR']
+  },
+  {
+    id: 'analytics',
+    label: 'Análises',
+    icon: <TrendUp size={20} />,
     roles: ['ADM', 'PROFESSOR']
   },
   {

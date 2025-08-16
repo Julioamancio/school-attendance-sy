@@ -10,6 +10,7 @@ import { AtividadesPage } from './components/atividades/AtividadesPage'
 import { ChamadaPage } from './components/chamada/ChamadaPage'
 
 import { ResultadosPage } from './components/resultados/ResultadosPage'
+import { AnalyticsPage } from './components/analytics/AnalyticsPage'
 import { ConfiguracoesPage } from './components/configuracoes/ConfiguracoesPage'
 import { Toaster } from 'sonner'
 
@@ -23,7 +24,7 @@ export interface User {
   turmasVinculadas?: string[]
 }
 
-export type Page = 'dashboard' | 'turmas' | 'professores' | 'alunos' | 'atividades' | 'chamada' | 'resultados' | 'configuracoes'
+export type Page = 'dashboard' | 'turmas' | 'professores' | 'alunos' | 'atividades' | 'chamada' | 'resultados' | 'analytics' | 'configuracoes'
 
 // CSA Chamada Application - All components created and exports resolved
 function App() {
@@ -43,7 +44,7 @@ function App() {
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard user={currentUser} />
+        return <Dashboard user={currentUser} onPageChange={setCurrentPage} />
       case 'turmas':
         return <TurmasPage user={currentUser} />
       case 'professores':
@@ -56,6 +57,8 @@ function App() {
         return <ChamadaPage user={currentUser} />
       case 'resultados':
         return <ResultadosPage user={currentUser} />
+      case 'analytics':
+        return <AnalyticsPage user={currentUser} />
       case 'configuracoes':
         return <ConfiguracoesPage user={currentUser} />
       default:
