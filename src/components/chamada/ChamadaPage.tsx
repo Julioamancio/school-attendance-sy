@@ -759,24 +759,59 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {alunosAtividade.map(aluno => (
-                      <div key={aluno.id} className="flex items-center space-x-2 p-2 border rounded">
-                        <Checkbox 
-                          id={aluno.id}
-                          checked={presencas[aluno.id] || false}
-                          onCheckedChange={(checked) => {
-                            setPresencas(prev => ({
-                              ...prev,
-                              [aluno.id]: checked as boolean
-                            }))
-                          }}
-                        />
-                        <Label htmlFor={aluno.id} className="flex-1">
-                          {aluno.nome}
-                        </Label>
-                      </div>
-                    ))}
+                  <div className="space-y-3">
+                    <div className="flex gap-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => {
+                          const novasPresencas: Record<string, boolean> = {}
+                          alunosAtividade.forEach(aluno => {
+                            novasPresencas[aluno.id] = true
+                          })
+                          setPresencas(novasPresencas)
+                        }}
+                        className="flex items-center gap-1"
+                      >
+                        <CheckCircle className="h-3 w-3" />
+                        Selecionar Todos
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => {
+                          const novasPresencas: Record<string, boolean> = {}
+                          alunosAtividade.forEach(aluno => {
+                            novasPresencas[aluno.id] = false
+                          })
+                          setPresencas(novasPresencas)
+                        }}
+                        className="flex items-center gap-1"
+                      >
+                        <XCircle className="h-3 w-3" />
+                        Desmarcar Todos
+                      </Button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {alunosAtividade.map(aluno => (
+                        <div key={aluno.id} className="flex items-center space-x-2 p-2 border rounded">
+                          <Checkbox 
+                            id={aluno.id}
+                            checked={presencas[aluno.id] || false}
+                            onCheckedChange={(checked) => {
+                              setPresencas(prev => ({
+                                ...prev,
+                                [aluno.id]: checked as boolean
+                              }))
+                            }}
+                          />
+                          <Label htmlFor={aluno.id} className="flex-1">
+                            {aluno.nome}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="flex justify-between items-center">

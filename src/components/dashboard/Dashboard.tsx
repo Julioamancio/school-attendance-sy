@@ -29,26 +29,30 @@ export function Dashboard({ user }: DashboardProps) {
         user.turmasVinculadas?.includes(atividade.turmaId)
       )
 
-  // Filtrar chamadas por usuário 
-  const chamadasDoUsuario = user.role === 'ADM' 
+  // Filtrar registros de presença por usuário 
+  const registrosDoUsuario = user.role === 'ADM' 
     ? chamadas 
-    : chamadas.filter((chamada: any) => {
-        // Verificar se a chamada pertence a uma atividade das turmas do professor
-        const atividade = atividades.find((at: any) => at.id === chamada.atividadeId)
+    : chamadas.filter((registro: any) => {
+        // Verificar se o registro pertence a uma atividade das turmas do professor
+        const atividade = atividades.find((at: any) => at.id === registro.atividadeId)
         return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
       })
 
-  // Calcular taxa de presença baseada nas chamadas do usuário
+  // Contar sessões de chamada únicas (agrupadas por atividade + data)
+  const contarSessoesChamada = () => {
+    const sessoesUnicas = new Set()
+    registrosDoUsuario.forEach((registro: any) => {
+      sessoesUnicas.add(`${registro.atividadeId}-${registro.data}`)
+    })
+    return sessoesUnicas.size
+  }
+
+  // Calcular taxa de presença baseada nos registros do usuário
   const calcularTaxaPresenca = () => {
-    if (chamadasDoUsuario.length === 0) return '0%'
+    if (registrosDoUsuario.length === 0) return '0%'
     
-    const totalPresencas = chamadasDoUsuario.reduce((total: number, chamada: any) => {
-      return total + (chamada.registros?.filter((r: any) => r.presente).length || 0)
-    }, 0)
-    
-    const totalRegistros = chamadasDoUsuario.reduce((total: number, chamada: any) => {
-      return total + (chamada.registros?.length || 0)
-    }, 0)
+    const totalPresencas = registrosDoUsuario.filter((registro: any) => registro.presente).length
+    const totalRegistros = registrosDoUsuario.length
     
     if (totalRegistros === 0) return '0%'
     return Math.round((totalPresencas / totalRegistros) * 100) + '%'
@@ -85,16 +89,16 @@ export function Dashboard({ user }: DashboardProps) {
     },
     {
       title: 'Chamadas Lançadas',
-      value: chamadasDoUsuario.length,
+      value: contarSessoesChamada(),
       icon: <CheckSquare className="h-6 w-6 text-green-600" />,
-      description: user.role === 'ADM' ? 'Total de chamadas' : 'Suas chamadas lançadas',
+      description: user.role === 'ADM' ? 'Total de sessões de chamada' : 'Suas sessões lançadas',
       show: true
     },
     {
       title: 'Taxa de Presença',
       value: calcularTaxaPresenca(),
       icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
-      description: chamadasDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
+      description: registrosDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
       show: true
     }
   ]
