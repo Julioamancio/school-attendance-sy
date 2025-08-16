@@ -29,10 +29,30 @@ export function Dashboard({ user }: DashboardProps) {
         user.turmasVinculadas?.includes(atividade.turmaId)
       )
 
-  // Próximas chamadas (se precisar usar depois)
-  const proximasChamadas = atividadesDoUsuario
-    .filter((atividade: any) => atividade.tipo === 'Participação')
-    .slice(0, 5)
+  // Filtrar chamadas por usuário 
+  const chamadasDoUsuario = user.role === 'ADM' 
+    ? chamadas 
+    : chamadas.filter((chamada: any) => {
+        // Verificar se a chamada pertence a uma atividade das turmas do professor
+        const atividade = atividades.find((at: any) => at.id === chamada.atividadeId)
+        return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
+      })
+
+  // Calcular taxa de presença baseada nas chamadas do usuário
+  const calcularTaxaPresenca = () => {
+    if (chamadasDoUsuario.length === 0) return '0%'
+    
+    const totalPresencas = chamadasDoUsuario.reduce((total: number, chamada: any) => {
+      return total + (chamada.registros?.filter((r: any) => r.presente).length || 0)
+    }, 0)
+    
+    const totalRegistros = chamadasDoUsuario.reduce((total: number, chamada: any) => {
+      return total + (chamada.registros?.length || 0)
+    }, 0)
+    
+    if (totalRegistros === 0) return '0%'
+    return Math.round((totalPresencas / totalRegistros) * 100) + '%'
+  }
 
   const stats = [
     {
@@ -65,16 +85,16 @@ export function Dashboard({ user }: DashboardProps) {
     },
     {
       title: 'Chamadas Lançadas',
-      value: chamadas.length,
+      value: chamadasDoUsuario.length,
       icon: <CheckSquare className="h-6 w-6 text-green-600" />,
-      description: 'Presenças registradas',
+      description: user.role === 'ADM' ? 'Total de chamadas' : 'Suas chamadas lançadas',
       show: true
     },
     {
       title: 'Taxa de Presença',
-      value: '85%',
+      value: calcularTaxaPresenca(),
       icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
-      description: 'Média geral',
+      description: chamadasDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
       show: true
     }
   ]
