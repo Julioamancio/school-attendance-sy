@@ -26,17 +26,24 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const [atividades] = useKV('atividades', [])
   const [chamadas] = useKV('chamadas', [])
 
+  // Ensure arrays are never null/undefined
+  const safeTurmas = Array.isArray(turmas) ? turmas : []
+  const safeProfessores = Array.isArray(professores) ? professores : []
+  const safeAlunos = Array.isArray(alunos) ? alunos : []
+  const safeAtividades = Array.isArray(atividades) ? atividades : []
+  const safeChamadas = Array.isArray(chamadas) ? chamadas : []
+
   // Filtrar atividades do usuário
   const atividadesDoUsuario = user.role === 'ADM' 
-    ? atividades 
-    : atividades.filter((atividade: any) => 
+    ? safeAtividades 
+    : safeAtividades.filter((atividade: any) => 
         user.turmasVinculadas?.includes(atividade.turmaId)
       )
 
   // Filtrar registros de chamada por usuário 
   const chamadasDoUsuario = user.role === 'ADM' 
-    ? chamadas 
-    : chamadas.filter((chamada: any) => {
+    ? safeChamadas 
+    : safeChamadas.filter((chamada: any) => {
         // Para professores, verificar se a chamada foi criada por eles
         return chamada.professorId === user.id
       })
@@ -54,10 +61,12 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
     let totalRegistros = 0
     
     chamadasDoUsuario.forEach((chamada: any) => {
-      Object.values(chamada.presencas).forEach((presente: any) => {
-        if (presente) totalPresencas++
-        totalRegistros++
-      })
+      if (chamada.presencas && typeof chamada.presencas === 'object') {
+        Object.values(chamada.presencas).forEach((presente: any) => {
+          if (presente) totalPresencas++
+          totalRegistros++
+        })
+      }
     })
     
     if (totalRegistros === 0) return '0%'
@@ -67,21 +76,21 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const stats = [
     {
       title: 'Total de Turmas',
-      value: turmas.length,
+      value: safeTurmas.length,
       icon: <Users className="h-6 w-6 text-primary" />,
       description: 'Turmas cadastradas',
       show: user.role === 'ADM'
     },
     {
       title: 'Professores',
-      value: professores.length,
+      value: safeProfessores.length,
       icon: <GraduationCap className="h-6 w-6 text-accent" />,
       description: 'Professores ativos',
       show: user.role === 'ADM'
     },
     {
       title: 'Alunos',
-      value: alunos.length,
+      value: safeAlunos.length,
       icon: <Student className="h-6 w-6 text-secondary" />,
       description: 'Alunos matriculados',
       show: true
@@ -152,8 +161,8 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
           <CardContent>
             <div className="grid gap-2 md:grid-cols-2">
               {user.turmasVinculadas.map((turmaId, index) => {
-                const turma = turmas.find((t: any) => t.id === turmaId)
-                const alunosDaTurma = alunos.filter((a: any) => a.turmaId === turmaId)
+                const turma = safeTurmas.find((t: any) => t.id === turmaId)
+                const alunosDaTurma = safeAlunos.filter((a: any) => a.turmaId === turmaId)
                 return (
                   <div key={index} className="p-3 rounded-lg bg-muted">
                     <p className="font-medium">{turma?.nome || `Turma ${turmaId}`}</p>
@@ -221,7 +230,10 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
                     <p className="text-sm font-medium text-purple-800">Presentes</p>
                     <p className="text-2xl font-bold text-purple-900">
                       {chamadasDoUsuario.reduce((total: number, chamada: any) => {
-                        return total + Object.values(chamada.presencas).filter(Boolean).length
+                        if (chamada.presencas && typeof chamada.presencas === 'object') {
+                          return total + Object.values(chamada.presencas).filter(Boolean).length
+                        }
+                        return total
                       }, 0)}
                     </p>
                   </div>

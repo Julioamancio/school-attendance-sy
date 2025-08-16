@@ -816,7 +816,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
                   <div className="flex justify-between items-center">
                     <div className="text-sm text-muted-foreground">
-                      {Object.values(presencas).filter(Boolean).length} de {alunosAtividade.length} alunos presentes
+                      {presencas && typeof presencas === 'object' 
+                        ? Object.values(presencas).filter(Boolean).length 
+                        : 0} de {alunosAtividade.length} alunos presentes
                     </div>
                     <Button 
                       onClick={salvarChamadaNormal}

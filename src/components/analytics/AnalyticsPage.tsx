@@ -63,6 +63,12 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
   const [alunos] = useKV<Aluno[]>('alunos', [])
   const [chamadas] = useKV<Chamada[]>('chamadas', [])
   
+  // Ensure arrays are never null/undefined
+  const safeTurmas = Array.isArray(turmas) ? turmas : []
+  const safeAtividades = Array.isArray(atividades) ? atividades : []
+  const safeAlunos = Array.isArray(alunos) ? alunos : []
+  const safeChamadas = Array.isArray(chamadas) ? chamadas : []
+  
   const [selectedPeriod, setSelectedPeriod] = useState('30')
   const [selectedTurma, setSelectedTurma] = useState('all')
   const [selectedEtapa, setSelectedEtapa] = useState('all')
@@ -70,16 +76,16 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
   // Filter turmas based on user role
   const filteredTurmas = useMemo(() => {
     if (user.role === 'ADM') {
-      return turmas
+      return safeTurmas
     }
-    return turmas.filter(t => user.turmasVinculadas?.includes(t.id))
-  }, [turmas, user])
+    return safeTurmas.filter(t => user.turmasVinculadas?.includes(t.id))
+  }, [safeTurmas, user])
 
   // Filter chamadas based on selected filters
   const filteredChamadas = useMemo(() => {
     const cutoffDate = subDays(new Date(), parseInt(selectedPeriod))
     
-    return chamadas.filter(chamada => {
+    return safeChamadas.filter(chamada => {
       const chamadaDate = parseISO(chamada.data)
       
       // Date filter
@@ -99,7 +105,7 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       
       // Etapa filter
       if (selectedEtapa !== 'all') {
-        const atividade = atividades.find(a => a.id === chamada.atividadeId)
+        const atividade = safeAtividades.find(a => a.id === chamada.atividadeId)
         if (!atividade || atividade.etapa.toString() !== selectedEtapa) {
           return false
         }
@@ -107,13 +113,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       
       return true
     })
-  }, [chamadas, selectedPeriod, selectedTurma, selectedEtapa, user, atividades])
+  }, [safeChamadas, selectedPeriod, selectedTurma, selectedEtapa, user, safeAtividades])
 
   // Analytics data calculations
   const analyticsData = useMemo(() => {
     const relevantStudents = selectedTurma === 'all' 
-      ? alunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId))
-      : alunos.filter(a => a.turmaId === selectedTurma)
+      ? safeAlunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId))
+      : safeAlunos.filter(a => a.turmaId === selectedTurma)
     
     const totalStudents = relevantStudents.length
     const totalClasses = filteredChamadas.length
@@ -122,13 +128,15 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
     let totalAbsences = 0
     
     filteredChamadas.forEach(chamada => {
-      Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
-        // Only count if student is in relevant students list
-        if (relevantStudents.some(s => s.id === alunoId)) {
-          if (presente) totalPresences++
-          else totalAbsences++
-        }
-      })
+      if (chamada.presencas && typeof chamada.presencas === 'object') {
+        Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
+          // Only count if student is in relevant students list
+          if (relevantStudents.some(s => s.id === alunoId)) {
+            if (presente) totalPresences++
+            else totalAbsences++
+          }
+        })
+      }
     })
     
     const attendanceRate = totalPresences + totalAbsences > 0 
@@ -142,7 +150,7 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       totalAbsences,
       attendanceRate
     }
-  }, [filteredChamadas, alunos, selectedTurma, filteredTurmas])
+  }, [filteredChamadas, safeAlunos, selectedTurma, filteredTurmas])
 
   // Daily attendance chart data
   const dailyAttendanceData = useMemo(() => {
@@ -155,11 +163,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
         dailyData[dateKey] = { date: dateKey, presentes: 0, ausentes: 0, total: 0 }
       }
       
-      Object.values(chamada.presencas).forEach(presente => {
-        if (presente) dailyData[dateKey].presentes++
-        else dailyData[dateKey].ausentes++
-        dailyData[dateKey].total++
-      })
+      if (chamada.presencas && typeof chamada.presencas === 'object') {
+        Object.values(chamada.presencas).forEach(presente => {
+          if (presente) dailyData[dateKey].presentes++
+          else dailyData[dateKey].ausentes++
+          dailyData[dateKey].total++
+        })
+      }
     })
     
     return Object.values(dailyData).sort((a, b) => {
@@ -175,19 +185,21 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
     const studentStats: { [alunoId: string]: { presences: number, total: number } } = {}
     
     filteredChamadas.forEach(chamada => {
-      Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
-        if (!studentStats[alunoId]) {
-          studentStats[alunoId] = { presences: 0, total: 0 }
-        }
-        if (presente) studentStats[alunoId].presences++
-        studentStats[alunoId].total++
-      })
+      if (chamada.presencas && typeof chamada.presencas === 'object') {
+        Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
+          if (!studentStats[alunoId]) {
+            studentStats[alunoId] = { presences: 0, total: 0 }
+          }
+          if (presente) studentStats[alunoId].presences++
+          studentStats[alunoId].total++
+        })
+      }
     })
     
     return Object.entries(studentStats)
       .map(([alunoId, stats]) => {
-        const aluno = alunos.find(a => a.id === alunoId)
-        const turma = turmas.find(t => t.id === aluno?.turmaId)
+        const aluno = safeAlunos.find(a => a.id === alunoId)
+        const turma = safeTurmas.find(t => t.id === aluno?.turmaId)
         
         return {
           alunoId,
@@ -201,7 +213,7 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       .filter(student => student.total > 0)
       .sort((a, b) => b.rate - a.rate)
       .slice(0, 10)
-  }, [filteredChamadas, alunos, turmas])
+  }, [filteredChamadas, safeAlunos, safeTurmas])
 
   // Class types distribution
   const classTypesData = useMemo(() => {
@@ -223,17 +235,19 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
     const etapaData: { [etapa: number]: { presentes: number, total: number } } = {}
     
     filteredChamadas.forEach(chamada => {
-      const atividade = atividades.find(a => a.id === chamada.atividadeId)
+      const atividade = safeAtividades.find(a => a.id === chamada.atividadeId)
       if (!atividade) return
       
       if (!etapaData[atividade.etapa]) {
         etapaData[atividade.etapa] = { presentes: 0, total: 0 }
       }
       
-      Object.values(chamada.presencas).forEach(presente => {
-        if (presente) etapaData[atividade.etapa].presentes++
-        etapaData[atividade.etapa].total++
-      })
+      if (chamada.presencas && typeof chamada.presencas === 'object') {
+        Object.values(chamada.presencas).forEach(presente => {
+          if (presente) etapaData[atividade.etapa].presentes++
+          etapaData[atividade.etapa].total++
+        })
+      }
     })
     
     return Object.entries(etapaData)
@@ -244,7 +258,7 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
         total: data.total
       }))
       .sort((a, b) => parseInt(a.etapa.split(' ')[1]) - parseInt(b.etapa.split(' ')[1]))
-  }, [filteredChamadas, atividades])
+  }, [filteredChamadas, safeAtividades])
 
   return (
     <div className="space-y-6">
