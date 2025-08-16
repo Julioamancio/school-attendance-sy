@@ -2,10 +2,10 @@ import { useState, useMemo } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Separator } from '@/components/ui/separator'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell, Area, AreaChart } from 'recharts'
+import { Calendar, Users, TrendingDown, Trendin
+import { ptBR } from 'date-fns/locale'
+
+  id: string
 import { Calendar, Users, TrendingDown, TrendingUp, Activity, Clock, Target, BarChart3 } from '@phosphor-icons/react'
 import { format, subDays, isWithinInterval, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -13,104 +13,100 @@ import { User } from '../../App'
 
 interface Turma {
   id: string
-  nome: string
-  ano: string
-  serie: string
-  periodo: 'MANHA' | 'TARDE' | 'NOITE'
-  maxAlunos: number
-}
+interface Ativ
+  nome: strin
+  pontos: numbe
 
-interface Aluno {
   id: string
-  nome: string
-  email: string
-  turmaId: string
-  etapa: number
-}
+ 
 
-interface Atividade {
-  id: string
-  nome: string
-  etapa: number
-  pontos: number
-}
+  pontosAtribuido
 
-interface ChamadaRegistro {
-  id: string
-  turmaId: string
-  atividadeId: string
-  data: string
-  tipo: 'NORMAL' | 'LOTE' | 'ALEATORIA'
-  presencas: { [alunoId: string]: boolean }
-  pontosAtribuidos?: { [alunoId: string]: number }
-}
+  user: User
+
+  const [turmas] 
+  const [ativid
+ 
+
+
+  const filt
+      return t
+    return turm
+
+ 
+
+      const chamadaDate = p
+      
+      
+      
+        if (!u
+      
+        const atividade = atividades.find(a
+      }
+ 
 
 interface AnalyticsPageProps {
-  user: User
-}
+    const re
+ 
 
-export function AnalyticsPage({ user }: AnalyticsPageProps) {
-  const [turmas] = useKV<Turma[]>('turmas', [])
-  const [alunos] = useKV<Aluno[]>('alunos', [])
-  const [atividades] = useKV<Atividade[]>('atividades', [])
-  const [chamadas] = useKV<ChamadaRegistro[]>('chamadas', [])
+    
+    let totalAbsences = 0
+    filteredChamadas.forEach(chamada => {
+        // Only count if student is in relevant students li
+          if (presente) totalPresences++
   
-  const [selectedTurma, setSelectedTurma] = useState<string>('all')
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('30')
-  const [selectedEtapa, setSelectedEtapa] = useState<string>('all')
-
-  // Filter data based on user role and selections
-  const filteredTurmas = useMemo(() => {
-    if (user.role === 'PROFESSOR' && user.turmasVinculadas) {
-      return turmas.filter(t => user.turmasVinculadas!.includes(t.id))
-    }
-    return turmas
-  }, [turmas, user])
-
-  const filteredChamadas = useMemo(() => {
-    const endDate = new Date()
-    const startDate = subDays(endDate, parseInt(selectedPeriod))
-    
-    return chamadas.filter(chamada => {
-      const chamadaDate = parseISO(chamada.data)
-      const withinPeriod = isWithinInterval(chamadaDate, { start: startDate, end: endDate })
-      
-      if (!withinPeriod) return false
-      
-      if (selectedTurma !== 'all' && chamada.turmaId !== selectedTurma) return false
-      
-      if (user.role === 'PROFESSOR' && user.turmasVinculadas) {
-        if (!user.turmasVinculadas.includes(chamada.turmaId)) return false
-      }
-      
-      if (selectedEtapa !== 'all') {
-        const atividade = atividades.find(a => a.id === chamada.atividadeId)
-        if (!atividade || atividade.etapa !== parseInt(selectedEtapa)) return false
-      }
-      
-      return true
     })
-  }, [chamadas, selectedTurma, selectedPeriod, selectedEtapa, user, atividades])
+    const attendanceRate = totalPresences + totalAbsences > 0 
+      : 0
 
-  // Calculate analytics data
-  const analyticsData = useMemo(() => {
-    const relevantAlunos = selectedTurma === 'all' 
-      ? alunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId))
-      : alunos.filter(a => a.turmaId === selectedTurma)
+      totalClasses,
+      totalAbsences,
+    }
+
+  con
     
-    const totalStudents = relevantAlunos.length
+      const dateKey 
+
+      }
+      Object.values(chamada.pr
+        else dailyData[dateKey].ausentes++
+    
+    
+      const [dayA, monthA] = a.date.split('/').m
+      if (monthA !== monthB) return monthA - monthB
+    })
+
+  cons
+      ? alunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId))
+    
+    
+      Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
+       
+      
+          if (presente) studentStats
+        }
+    })
+    ret
+      
+        
+      
+          turma: turma?.nome || 'Turma não encontrada',
+
+        }
+      .filter(student => student.total 
+    const totalStudents = selectedTurma === 'all' 
+      ? alunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId)).length
+      : alunos.filter(a => a.turmaId === selectedTurma).length
+
     const totalClasses = filteredChamadas.length
     
     let totalPresences = 0
     let totalAbsences = 0
     
     filteredChamadas.forEach(chamada => {
-      Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
-        // Only count if student is in relevant students list
-        if (relevantAlunos.some(a => a.id === alunoId)) {
-          if (presente) totalPresences++
-          else totalAbsences++
-        }
+      Object.values(chamada.presencas).forEach(presente => {
+        if (presente) totalPresences++
+        else totalAbsences++
       })
     })
     
@@ -155,22 +151,15 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
 
   // Student attendance ranking
   const studentRanking = useMemo(() => {
-    const relevantAlunos = selectedTurma === 'all' 
-      ? alunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId))
-      : alunos.filter(a => a.turmaId === selectedTurma)
-    
     const studentStats: { [alunoId: string]: { presences: number, total: number } } = {}
     
     filteredChamadas.forEach(chamada => {
       Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
-        // Only count if student is in relevant students list
-        if (relevantAlunos.some(a => a.id === alunoId)) {
-          if (!studentStats[alunoId]) {
-            studentStats[alunoId] = { presences: 0, total: 0 }
-          }
-          if (presente) studentStats[alunoId].presences++
-          studentStats[alunoId].total++
+        if (!studentStats[alunoId]) {
+          studentStats[alunoId] = { presences: 0, total: 0 }
         }
+        if (presente) studentStats[alunoId].presences++
+        studentStats[alunoId].total++
       })
     })
     
@@ -191,7 +180,7 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       .filter(student => student.total > 0)
       .sort((a, b) => b.rate - a.rate)
       .slice(0, 10)
-  }, [filteredChamadas, alunos, turmas, selectedTurma, filteredTurmas])
+  }, [filteredChamadas, alunos, turmas])
 
   // Class types distribution
   const classTypesData = useMemo(() => {
@@ -201,15 +190,15 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       distribution[chamada.tipo]++
     })
     
-    return [
+      {/* Su
       { name: 'Normal', value: distribution.NORMAL, color: '#8b5cf6' },
-      { name: 'Lote', value: distribution.LOTE, color: '#3b82f6' },
+          <CardContent className="p-6">
       { name: 'Aleatória', value: distribution.ALEATORIA, color: '#f59e0b' }
-    ].filter(item => item.value > 0)
+                <p className="text-s
   }, [filteredChamadas])
 
   // Attendance by etapa
-  const etapaAttendanceData = useMemo(() => {
+        </Card>
     const etapaData: { [etapa: number]: { presentes: number, total: number } } = {}
     
     filteredChamadas.forEach(chamada => {
@@ -221,9 +210,9 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       }
       
       Object.values(chamada.presencas).forEach(presente => {
-        if (presente) etapaData[atividade.etapa].presentes++
+                <p className="text-sm font-medium text-muted
         etapaData[atividade.etapa].total++
-      })
+        
     })
     
     return Object.entries(etapaData)
@@ -255,35 +244,35 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
               <SelectItem value="30">Últimos 30 dias</SelectItem>
               <SelectItem value="60">Últimos 60 dias</SelectItem>
               <SelectItem value="90">Últimos 90 dias</SelectItem>
-            </SelectContent>
+                <Area 
           </Select>
           
           <Select value={selectedTurma} onValueChange={setSelectedTurma}>
             <SelectTrigger className="w-[160px]">
               <SelectValue placeholder="Selecionar turma" />
-            </SelectTrigger>
+                  type="mono
             <SelectContent>
-              <SelectItem value="all">Todas as turmas</SelectItem>
+                  stroke="#ef4444" 
               {filteredTurmas.map(turma => (
                 <SelectItem key={turma.id} value={turma.id}>
                   {turma.nome}
-                </SelectItem>
+          </CardContent>
               ))}
-            </SelectContent>
+        {/* Class Types Dist
           </Select>
           
           <Select value={selectedEtapa} onValueChange={setSelectedEtapa}>
             <SelectTrigger className="w-[140px]">
               <SelectValue placeholder="Etapa" />
-            </SelectTrigger>
+            </CardDescriptio
             <SelectContent>
               <SelectItem value="all">Todas etapas</SelectItem>
               <SelectItem value="1">Etapa 1</SelectItem>
               <SelectItem value="2">Etapa 2</SelectItem>
               <SelectItem value="3">Etapa 3</SelectItem>
-            </SelectContent>
+                  labelLine=
           </Select>
-        </div>
+              
       </div>
 
       {/* Summary Cards */}
@@ -297,13 +286,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
               </div>
               <Users className="h-8 w-8 text-primary" />
             </div>
-          </CardContent>
+              Presença p
         </Card>
         
         <Card>
-          <CardContent className="p-6">
+          <CardContent>
             <div className="flex items-center justify-between">
-              <div>
+                <Ca
                 <p className="text-sm font-medium text-muted-foreground">Chamadas Realizadas</p>
                 <p className="text-2xl font-bold text-foreground">{analyticsData.totalClasses}</p>
               </div>
@@ -313,25 +302,25 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
         </Card>
         
         <Card>
-          <CardContent className="p-6">
+            <CardTitle className="flex 
             <div className="flex items-center justify-between">
-              <div>
+            </CardT
                 <p className="text-sm font-medium text-muted-foreground">Taxa de Presença</p>
                 <p className="text-2xl font-bold text-foreground">{analyticsData.attendanceRate.toFixed(1)}%</p>
               </div>
               {analyticsData.attendanceRate >= 75 ? (
                 <TrendingUp className="h-8 w-8 text-green-500" />
-              ) : (
+                  <
                 <TrendingDown className="h-8 w-8 text-red-500" />
-              )}
+                
             </div>
-          </CardContent>
+                      <p
         </Card>
         
         <Card>
-          <CardContent className="p-6">
+                    </Badge>
             <div className="flex items-center justify-between">
-              <div>
+                   
                 <p className="text-sm font-medium text-muted-foreground">Total de Presenças</p>
                 <p className="text-2xl font-bold text-foreground">{analyticsData.totalPresences}</p>
               </div>
@@ -339,13 +328,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
             </div>
           </CardContent>
         </Card>
-      </div>
+          <C
 
-      {/* Charts Row 1 */}
+          </CardDescriptio
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Daily Attendance Trend */}
+          <div className="grid grid-co
         <Card>
-          <CardHeader>
+              <p class
             <CardTitle className="flex items-center gap-2">
               <BarChart3 className="h-5 w-5" />
               Frequência Diária
@@ -353,39 +342,39 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
             <CardDescription>
               Presença e faltas por dia no período selecionado
             </CardDescription>
-          </CardHeader>
+                analyti
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
               <AreaChart data={dailyAttendanceData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="date" />
-                <YAxis />
+          <div className=
                 <Tooltip 
-                  labelFormatter={(label) => `Data: ${label}`}
+              <div className="space-y-2">
                   formatter={(value, name) => [
                     value,
                     name === 'presentes' ? 'Presentes' : 'Ausentes'
                   ]}
                 />
-                <Area 
+                  <Bad
                   type="monotone" 
-                  dataKey="presentes" 
+                </div>
                   stackId="1"
                   stroke="#10b981" 
                   fill="#10b981"
-                  fillOpacity={0.6}
+                </div>
                 />
                 <Area 
                   type="monotone" 
                   dataKey="ausentes" 
                   stackId="1"
-                  stroke="#ef4444" 
+            
                   fill="#ef4444"
-                  fillOpacity={0.6}
+              <div className="space
                 />
               </AreaChart>
             </ResponsiveContainer>
-          </CardContent>
+                    </Ba
         </Card>
 
         {/* Class Types Distribution */}
@@ -395,13 +384,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
               <Activity className="h-5 w-5" />
               Tipos de Chamada
             </CardTitle>
-            <CardDescription>
+
               Distribuição dos tipos de chamada realizadas
-            </CardDescription>
+
           </CardHeader>
-          <CardContent>
+
             <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
+
                 <Pie
                   data={classTypesData}
                   cx="50%"
@@ -409,33 +398,33 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
                   labelLine={false}
                   label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                   outerRadius={80}
-                  fill="#8884d8"
+
                   dataKey="value"
-                >
+
                   {classTypesData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
-                </Pie>
+
                 <Tooltip />
-              </PieChart>
+
             </ResponsiveContainer>
-          </CardContent>
+
         </Card>
       </div>
 
-      {/* Charts Row 2 */}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Attendance by Etapa */}
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Clock className="h-5 w-5" />
               Presença por Etapa
-            </CardTitle>
+
             <CardDescription>
-              Taxa de frequência em cada etapa do curso
+
             </CardDescription>
-          </CardHeader>
+
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={etapaAttendanceData}>
@@ -449,15 +438,15 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
-        </Card>
 
-        {/* Top Students */}
+
+
         <Card>
-          <CardHeader>
+
             <CardTitle className="flex items-center gap-2">
               <Users className="h-5 w-5" />
               Ranking de Frequência
-            </CardTitle>
+
             <CardDescription>
               Top 10 alunos com melhor presença
             </CardDescription>
@@ -471,9 +460,9 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
                       {index + 1}
                     </div>
                     <div>
-                      <p className="font-medium text-sm">{student.nome}</p>
+
                       <p className="text-xs text-muted-foreground">{student.turma}</p>
-                    </div>
+
                   </div>
                   <div className="text-right">
                     <Badge variant={student.rate >= 80 ? "default" : student.rate >= 60 ? "secondary" : "destructive"}>
@@ -481,30 +470,30 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
                     </Badge>
                     <p className="text-xs text-muted-foreground mt-1">
                       {student.presences}/{student.total}
-                    </p>
+
                   </div>
-                </div>
+
               ))}
-            </div>
+
           </CardContent>
-        </Card>
+
       </div>
 
       {/* Detailed Analytics */}
-      <Card>
+
         <CardHeader>
-          <CardTitle>Estatísticas Detalhadas</CardTitle>
+
           <CardDescription>
-            Resumo completo da frequência no período selecionado
+
           </CardDescription>
-        </CardHeader>
+
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+
             <div className="space-y-2">
               <p className="text-sm font-medium text-muted-foreground">Presenças Totais</p>
               <p className="text-3xl font-bold text-green-600">{analyticsData.totalPresences}</p>
-            </div>
-            
+
+
             <div className="space-y-2">
               <p className="text-sm font-medium text-muted-foreground">Faltas Totais</p>
               <p className="text-3xl font-bold text-red-600">{analyticsData.totalAbsences}</p>
@@ -515,13 +504,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
               <p className={`text-3xl font-bold ${
                 analyticsData.attendanceRate >= 80 ? 'text-green-600' : 
                 analyticsData.attendanceRate >= 60 ? 'text-yellow-600' : 'text-red-600'
-              }`}>
-                {analyticsData.attendanceRate.toFixed(1)}%
-              </p>
-            </div>
-          </div>
 
-          <Separator className="my-6" />
+                {analyticsData.attendanceRate.toFixed(1)}%
+
+            </div>
+
+
+
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
@@ -531,19 +520,19 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
                   <span className="text-sm">Excelente (90-100%)</span>
                   <Badge variant="outline" className="bg-green-100 text-green-800">
                     {studentRanking.filter(s => s.rate >= 90).length} alunos
-                  </Badge>
+
                 </div>
                 <div className="flex justify-between items-center p-2 rounded bg-blue-50">
                   <span className="text-sm">Bom (80-89%)</span>
                   <Badge variant="outline" className="bg-blue-100 text-blue-800">
                     {studentRanking.filter(s => s.rate >= 80 && s.rate < 90).length} alunos
-                  </Badge>
+
                 </div>
                 <div className="flex justify-between items-center p-2 rounded bg-yellow-50">
                   <span className="text-sm">Regular (60-79%)</span>
                   <Badge variant="outline" className="bg-yellow-100 text-yellow-800">
                     {studentRanking.filter(s => s.rate >= 60 && s.rate < 80).length} alunos
-                  </Badge>
+
                 </div>
                 <div className="flex justify-between items-center p-2 rounded bg-red-50">
                   <span className="text-sm">Baixo (&lt;60%)</span>
@@ -551,9 +540,9 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
                     {studentRanking.filter(s => s.rate < 60).length} alunos
                   </Badge>
                 </div>
-              </div>
+
             </div>
-            
+
             <div>
               <h3 className="text-lg font-semibold mb-3">Resumo por Tipo de Chamada</h3>
               <div className="space-y-2">
@@ -563,13 +552,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
                     <Badge variant="outline">
                       {type.value} chamadas
                     </Badge>
-                  </div>
+
                 ))}
-              </div>
+
             </div>
           </div>
         </CardContent>
-      </Card>
+
     </div>
-  )
+
 }
