@@ -2,111 +2,132 @@ import { useState, useMemo } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Calendar, Users, TrendingDown, Trendin
-import { ptBR } from 'date-fns/locale'
-
-  id: string
+import { Badge } from '@/components/ui/badge'
 import { Calendar, Users, TrendingDown, TrendingUp, Activity, Clock, Target, BarChart3 } from '@phosphor-icons/react'
 import { format, subDays, isWithinInterval, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { User } from '../../App'
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar
+} from 'recharts'
 
 interface Turma {
   id: string
-interface Ativ
-  nome: strin
-  pontos: numbe
+  nome: string
+  periodo: string
+  ativa: boolean
+}
 
+interface Atividade {
   id: string
- 
+  nome: string
+  pontos: number
+  etapa: number
+}
 
-  pontosAtribuido
+interface Aluno {
+  id: string
+  nome: string
+  turmaId: string
+}
 
-  user: User
-
-  const [turmas] 
-  const [ativid
- 
-
-
-  const filt
-      return t
-    return turm
-
- 
-
-      const chamadaDate = p
-      
-      
-      
-        if (!u
-      
-        const atividade = atividades.find(a
-      }
- 
+interface Chamada {
+  id: string
+  data: string
+  turmaId: string
+  atividadeId: string
+  professorId: string
+  tipo: 'NORMAL' | 'LOTE' | 'ALEATORIA'
+  presencas: { [alunoId: string]: boolean }
+  pontosAtribuidos?: { [alunoId: string]: number }
+}
 
 interface AnalyticsPageProps {
-    const re
- 
+  user: User
+}
 
-    
-    let totalAbsences = 0
-    filteredChamadas.forEach(chamada => {
-        // Only count if student is in relevant students li
-          if (presente) totalPresences++
+export function AnalyticsPage({ user }: AnalyticsPageProps) {
+  const [turmas] = useKV<Turma[]>('turmas', [])
+  const [atividades] = useKV<Atividade[]>('atividades', [])
+  const [alunos] = useKV<Aluno[]>('alunos', [])
+  const [chamadas] = useKV<Chamada[]>('chamadas', [])
   
-    })
-    const attendanceRate = totalPresences + totalAbsences > 0 
-      : 0
+  const [selectedPeriod, setSelectedPeriod] = useState('30')
+  const [selectedTurma, setSelectedTurma] = useState('all')
+  const [selectedEtapa, setSelectedEtapa] = useState('all')
 
-      totalClasses,
-      totalAbsences,
+  // Filter turmas based on user role
+  const filteredTurmas = useMemo(() => {
+    if (user.role === 'ADM') {
+      return turmas
     }
+    return turmas.filter(t => user.turmasVinculadas?.includes(t.id))
+  }, [turmas, user])
 
-  con
+  // Filter chamadas based on selected filters
+  const filteredChamadas = useMemo(() => {
+    const cutoffDate = subDays(new Date(), parseInt(selectedPeriod))
     
-      const dateKey 
-
+    return chamadas.filter(chamada => {
+      const chamadaDate = parseISO(chamada.data)
+      
+      // Date filter
+      if (!isWithinInterval(chamadaDate, { start: cutoffDate, end: new Date() })) {
+        return false
       }
-      Object.values(chamada.pr
-        else dailyData[dateKey].ausentes++
-    
-    
-      const [dayA, monthA] = a.date.split('/').m
-      if (monthA !== monthB) return monthA - monthB
+      
+      // Turma filter
+      if (selectedTurma !== 'all' && chamada.turmaId !== selectedTurma) {
+        return false
+      }
+      
+      // User role filter
+      if (user.role === 'PROFESSOR' && chamada.professorId !== user.id) {
+        return false
+      }
+      
+      // Etapa filter
+      if (selectedEtapa !== 'all') {
+        const atividade = atividades.find(a => a.id === chamada.atividadeId)
+        if (!atividade || atividade.etapa.toString() !== selectedEtapa) {
+          return false
+        }
+      }
+      
+      return true
     })
+  }, [chamadas, selectedPeriod, selectedTurma, selectedEtapa, user, atividades])
 
-  cons
+  // Analytics data calculations
+  const analyticsData = useMemo(() => {
+    const relevantStudents = selectedTurma === 'all' 
       ? alunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId))
+      : alunos.filter(a => a.turmaId === selectedTurma)
     
-    
-      Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
-       
-      
-          if (presente) studentStats
-        }
-    })
-    ret
-      
-        
-      
-          turma: turma?.nome || 'Turma não encontrada',
-
-        }
-      .filter(student => student.total 
-    const totalStudents = selectedTurma === 'all' 
-      ? alunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId)).length
-      : alunos.filter(a => a.turmaId === selectedTurma).length
-
+    const totalStudents = relevantStudents.length
     const totalClasses = filteredChamadas.length
     
     let totalPresences = 0
     let totalAbsences = 0
     
     filteredChamadas.forEach(chamada => {
-      Object.values(chamada.presencas).forEach(presente => {
-        if (presente) totalPresences++
-        else totalAbsences++
+      Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
+        // Only count if student is in relevant students list
+        if (relevantStudents.some(s => s.id === alunoId)) {
+          if (presente) totalPresences++
+          else totalAbsences++
+        }
       })
     })
     
@@ -190,15 +211,15 @@ interface AnalyticsPageProps {
       distribution[chamada.tipo]++
     })
     
-      {/* Su
+    return [
       { name: 'Normal', value: distribution.NORMAL, color: '#8b5cf6' },
-          <CardContent className="p-6">
+      { name: 'Lote', value: distribution.LOTE, color: '#06b6d4' },
       { name: 'Aleatória', value: distribution.ALEATORIA, color: '#f59e0b' }
-                <p className="text-s
+    ]
   }, [filteredChamadas])
 
   // Attendance by etapa
-        </Card>
+  const etapaAttendanceData = useMemo(() => {
     const etapaData: { [etapa: number]: { presentes: number, total: number } } = {}
     
     filteredChamadas.forEach(chamada => {
@@ -210,9 +231,9 @@ interface AnalyticsPageProps {
       }
       
       Object.values(chamada.presencas).forEach(presente => {
-                <p className="text-sm font-medium text-muted
+        if (presente) etapaData[atividade.etapa].presentes++
         etapaData[atividade.etapa].total++
-        
+      })
     })
     
     return Object.entries(etapaData)
@@ -244,35 +265,35 @@ interface AnalyticsPageProps {
               <SelectItem value="30">Últimos 30 dias</SelectItem>
               <SelectItem value="60">Últimos 60 dias</SelectItem>
               <SelectItem value="90">Últimos 90 dias</SelectItem>
-                <Area 
+            </SelectContent>
           </Select>
           
           <Select value={selectedTurma} onValueChange={setSelectedTurma}>
             <SelectTrigger className="w-[160px]">
               <SelectValue placeholder="Selecionar turma" />
-                  type="mono
+            </SelectTrigger>
             <SelectContent>
-                  stroke="#ef4444" 
+              <SelectItem value="all">Todas as turmas</SelectItem>
               {filteredTurmas.map(turma => (
                 <SelectItem key={turma.id} value={turma.id}>
                   {turma.nome}
-          </CardContent>
+                </SelectItem>
               ))}
-        {/* Class Types Dist
+            </SelectContent>
           </Select>
           
           <Select value={selectedEtapa} onValueChange={setSelectedEtapa}>
             <SelectTrigger className="w-[140px]">
               <SelectValue placeholder="Etapa" />
-            </CardDescriptio
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas etapas</SelectItem>
               <SelectItem value="1">Etapa 1</SelectItem>
               <SelectItem value="2">Etapa 2</SelectItem>
               <SelectItem value="3">Etapa 3</SelectItem>
-                  labelLine=
+            </SelectContent>
           </Select>
-              
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -286,13 +307,13 @@ interface AnalyticsPageProps {
               </div>
               <Users className="h-8 w-8 text-primary" />
             </div>
-              Presença p
+          </CardContent>
         </Card>
         
         <Card>
-          <CardContent>
+          <CardContent className="p-6">
             <div className="flex items-center justify-between">
-                <Ca
+              <div>
                 <p className="text-sm font-medium text-muted-foreground">Chamadas Realizadas</p>
                 <p className="text-2xl font-bold text-foreground">{analyticsData.totalClasses}</p>
               </div>
@@ -302,25 +323,25 @@ interface AnalyticsPageProps {
         </Card>
         
         <Card>
-            <CardTitle className="flex 
+          <CardContent className="p-6">
             <div className="flex items-center justify-between">
-            </CardT
+              <div>
                 <p className="text-sm font-medium text-muted-foreground">Taxa de Presença</p>
                 <p className="text-2xl font-bold text-foreground">{analyticsData.attendanceRate.toFixed(1)}%</p>
               </div>
               {analyticsData.attendanceRate >= 75 ? (
                 <TrendingUp className="h-8 w-8 text-green-500" />
-                  <
+              ) : (
                 <TrendingDown className="h-8 w-8 text-red-500" />
-                
+              )}
             </div>
-                      <p
+          </CardContent>
         </Card>
         
         <Card>
-                    </Badge>
+          <CardContent className="p-6">
             <div className="flex items-center justify-between">
-                   
+              <div>
                 <p className="text-sm font-medium text-muted-foreground">Total de Presenças</p>
                 <p className="text-2xl font-bold text-foreground">{analyticsData.totalPresences}</p>
               </div>
@@ -328,13 +349,12 @@ interface AnalyticsPageProps {
             </div>
           </CardContent>
         </Card>
-          <C
+      </div>
 
-          </CardDescriptio
+      {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="grid grid-co
         <Card>
-              <p class
+          <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BarChart3 className="h-5 w-5" />
               Frequência Diária
@@ -342,39 +362,36 @@ interface AnalyticsPageProps {
             <CardDescription>
               Presença e faltas por dia no período selecionado
             </CardDescription>
-                analyti
+          </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
               <AreaChart data={dailyAttendanceData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="date" />
-          <div className=
+                <YAxis />
                 <Tooltip 
-              <div className="space-y-2">
                   formatter={(value, name) => [
                     value,
                     name === 'presentes' ? 'Presentes' : 'Ausentes'
                   ]}
                 />
-                  <Bad
+                <Area 
                   type="monotone" 
-                </div>
+                  dataKey="presentes" 
                   stackId="1"
                   stroke="#10b981" 
                   fill="#10b981"
-                </div>
                 />
                 <Area 
                   type="monotone" 
                   dataKey="ausentes" 
                   stackId="1"
-            
+                  stroke="#ef4444" 
                   fill="#ef4444"
-              <div className="space
                 />
               </AreaChart>
             </ResponsiveContainer>
-                    </Ba
+          </CardContent>
         </Card>
 
         {/* Class Types Distribution */}
@@ -384,13 +401,13 @@ interface AnalyticsPageProps {
               <Activity className="h-5 w-5" />
               Tipos de Chamada
             </CardTitle>
-
+            <CardDescription>
               Distribuição dos tipos de chamada realizadas
-
+            </CardDescription>
           </CardHeader>
-
+          <CardContent>
             <ResponsiveContainer width="100%" height={300}>
-
+              <PieChart>
                 <Pie
                   data={classTypesData}
                   cx="50%"
@@ -398,33 +415,33 @@ interface AnalyticsPageProps {
                   labelLine={false}
                   label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                   outerRadius={80}
-
+                  fill="#8884d8"
                   dataKey="value"
-
+                >
                   {classTypesData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
-
+                </Pie>
                 <Tooltip />
-
+              </PieChart>
             </ResponsiveContainer>
-
+          </CardContent>
         </Card>
       </div>
 
-
+      {/* Additional Analytics */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
+        {/* Attendance by Etapa */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Clock className="h-5 w-5" />
               Presença por Etapa
-
+            </CardTitle>
             <CardDescription>
-
+              Taxa de presença por etapa do curso
             </CardDescription>
-
+          </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={etapaAttendanceData}>
@@ -438,15 +455,15 @@ interface AnalyticsPageProps {
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
+        </Card>
 
-
-
+        {/* Student Ranking */}
         <Card>
-
+          <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="h-5 w-5" />
               Ranking de Frequência
-
+            </CardTitle>
             <CardDescription>
               Top 10 alunos com melhor presença
             </CardDescription>
@@ -460,9 +477,9 @@ interface AnalyticsPageProps {
                       {index + 1}
                     </div>
                     <div>
-
+                      <p className="font-medium text-sm">{student.nome}</p>
                       <p className="text-xs text-muted-foreground">{student.turma}</p>
-
+                    </div>
                   </div>
                   <div className="text-right">
                     <Badge variant={student.rate >= 80 ? "default" : student.rate >= 60 ? "secondary" : "destructive"}>
@@ -470,30 +487,30 @@ interface AnalyticsPageProps {
                     </Badge>
                     <p className="text-xs text-muted-foreground mt-1">
                       {student.presences}/{student.total}
-
+                    </p>
                   </div>
-
+                </div>
               ))}
-
+            </div>
           </CardContent>
-
+        </Card>
       </div>
 
       {/* Detailed Analytics */}
-
+      <Card>
         <CardHeader>
-
+          <CardTitle>Resumo Detalhado</CardTitle>
           <CardDescription>
-
+            Estatísticas completas do período selecionado
           </CardDescription>
-
+        </CardHeader>
         <CardContent>
-
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
             <div className="space-y-2">
               <p className="text-sm font-medium text-muted-foreground">Presenças Totais</p>
               <p className="text-3xl font-bold text-green-600">{analyticsData.totalPresences}</p>
-
-
+            </div>
+            
             <div className="space-y-2">
               <p className="text-sm font-medium text-muted-foreground">Faltas Totais</p>
               <p className="text-3xl font-bold text-red-600">{analyticsData.totalAbsences}</p>
@@ -504,13 +521,11 @@ interface AnalyticsPageProps {
               <p className={`text-3xl font-bold ${
                 analyticsData.attendanceRate >= 80 ? 'text-green-600' : 
                 analyticsData.attendanceRate >= 60 ? 'text-yellow-600' : 'text-red-600'
-
+              }`}>
                 {analyticsData.attendanceRate.toFixed(1)}%
-
+              </p>
             </div>
-
-
-
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
@@ -520,19 +535,19 @@ interface AnalyticsPageProps {
                   <span className="text-sm">Excelente (90-100%)</span>
                   <Badge variant="outline" className="bg-green-100 text-green-800">
                     {studentRanking.filter(s => s.rate >= 90).length} alunos
-
+                  </Badge>
                 </div>
                 <div className="flex justify-between items-center p-2 rounded bg-blue-50">
                   <span className="text-sm">Bom (80-89%)</span>
                   <Badge variant="outline" className="bg-blue-100 text-blue-800">
                     {studentRanking.filter(s => s.rate >= 80 && s.rate < 90).length} alunos
-
+                  </Badge>
                 </div>
                 <div className="flex justify-between items-center p-2 rounded bg-yellow-50">
                   <span className="text-sm">Regular (60-79%)</span>
                   <Badge variant="outline" className="bg-yellow-100 text-yellow-800">
                     {studentRanking.filter(s => s.rate >= 60 && s.rate < 80).length} alunos
-
+                  </Badge>
                 </div>
                 <div className="flex justify-between items-center p-2 rounded bg-red-50">
                   <span className="text-sm">Baixo (&lt;60%)</span>
@@ -540,7 +555,7 @@ interface AnalyticsPageProps {
                     {studentRanking.filter(s => s.rate < 60).length} alunos
                   </Badge>
                 </div>
-
+              </div>
             </div>
 
             <div>
@@ -552,13 +567,13 @@ interface AnalyticsPageProps {
                     <Badge variant="outline">
                       {type.value} chamadas
                     </Badge>
-
+                  </div>
                 ))}
-
+              </div>
             </div>
           </div>
         </CardContent>
-
+      </Card>
     </div>
-
+  )
 }

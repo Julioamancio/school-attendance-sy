@@ -37,8 +37,8 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const chamadasDoUsuario = user.role === 'ADM' 
     ? chamadas 
     : chamadas.filter((chamada: any) => {
-        // Para professores, verificar se a chamada pertence a uma turma vinculada
-        return user.turmasVinculadas?.includes(chamada.turmaId)
+        // Para professores, verificar se a chamada foi criada por eles
+        return chamada.professorId === user.id
       })
 
   // Contar sessões de chamada únicas
