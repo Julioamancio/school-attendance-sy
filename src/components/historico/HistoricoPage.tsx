@@ -31,8 +31,8 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
   const [turmas] = useKV('turmas', [])
   const [registros, setRegistros] = useKV<RegistroPresenca[]>('chamadas', [])
   
-  const [turmaSelecionada, setTurmaSelecionada] = useState('')
-  const [atividadeSelecionada, setAtividadeSelecionada] = useState('')
+  const [turmaSelecionada, setTurmaSelecionada] = useState('all')
+  const [atividadeSelecionada, setAtividadeSelecionada] = useState('all')
   const [registrosSelecionados, setRegistrosSelecionados] = useState<string[]>([])
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDeleteAllDialogOpen, setIsDeleteAllDialogOpen] = useState(false)
@@ -50,7 +50,7 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
 
   // Filtrar atividades da turma selecionada
   const getAtividadesDaTurma = () => {
-    if (!turmaSelecionada) return []
+    if (!turmaSelecionada || turmaSelecionada === 'all') return []
     
     return atividades.filter((atividade: any) => {
       const pertenceATurma = atividade.turmaId === turmaSelecionada
@@ -66,7 +66,7 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
     let registrosFiltrados = registros
 
     // Filtrar por turma
-    if (turmaSelecionada) {
+    if (turmaSelecionada && turmaSelecionada !== 'all') {
       const atividadesDaTurma = atividades.filter((a: any) => a.turmaId === turmaSelecionada)
       const atividadeIds = atividadesDaTurma.map((a: any) => a.id)
       registrosFiltrados = registrosFiltrados.filter((registro) => 
@@ -75,7 +75,7 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
     }
 
     // Filtrar por atividade específica
-    if (atividadeSelecionada) {
+    if (atividadeSelecionada && atividadeSelecionada !== 'all') {
       registrosFiltrados = registrosFiltrados.filter((registro) => 
         registro.atividadeId === atividadeSelecionada
       )
@@ -155,7 +155,7 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
   }
 
   const handleDeletarTodasChamadasTurma = () => {
-    if (!turmaSelecionada) {
+    if (!turmaSelecionada || turmaSelecionada === 'all') {
       toast.error('Selecione uma turma')
       return
     }
@@ -226,7 +226,7 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
             </Dialog>
           )}
 
-          {turmaSelecionada && (
+          {turmaSelecionada && turmaSelecionada !== 'all' && (
             <Dialog open={isDeleteAllDialogOpen} onOpenChange={setIsDeleteAllDialogOpen}>
               <DialogTrigger asChild>
                 <Button variant="destructive" size="sm">
@@ -276,7 +276,7 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
                   <SelectValue placeholder="Todas as turmas" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Todas as turmas</SelectItem>
+                  <SelectItem value="all">Todas as turmas</SelectItem>
                   {getTurmasDisponiveis().map((turma: any) => (
                     <SelectItem key={turma.id} value={turma.id}>
                       {turma.nome}
@@ -291,13 +291,13 @@ export function HistoricoPage({ user }: HistoricoPageProps) {
               <Select 
                 value={atividadeSelecionada} 
                 onValueChange={setAtividadeSelecionada}
-                disabled={!turmaSelecionada}
+                disabled={!turmaSelecionada || turmaSelecionada === 'all'}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Todas as atividades" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Todas as atividades</SelectItem>
+                  <SelectItem value="all">Todas as atividades</SelectItem>
                   {getAtividadesDaTurma().map((atividade: any) => (
                     <SelectItem key={atividade.id} value={atividade.id}>
                       {atividade.nome}

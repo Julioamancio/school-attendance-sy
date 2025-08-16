@@ -33,9 +33,8 @@ export function Dashboard({ user }: DashboardProps) {
   const registrosDoUsuario = user.role === 'ADM' 
     ? chamadas 
     : chamadas.filter((registro: any) => {
-        // Verificar se o registro pertence a uma atividade das turmas do professor
-        const atividade = atividades.find((at: any) => at.id === registro.atividadeId)
-        return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
+        // Para professores, verificar se o registro pertence ao professor logado
+        return registro.professorId === user.id
       })
 
   // Contar sessões de chamada únicas (agrupadas por atividade + data)

@@ -100,7 +100,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   // Estados para visualização organizada
   const [isVisualizacaoOpen, setIsVisualizacaoOpen] = useState(false)
   const [turmaSelecionadaVis, setTurmaSelecionadaVis] = useState('')
-  const [etapaSelecionadaVis, setEtapaSelecionadaVis] = useState('')
+  const [etapaSelecionadaVis, setEtapaSelecionadaVis] = useState('all')
   
   // Estados para histórico
   const [isHistoricoOpen, setIsHistoricoOpen] = useState(false)
@@ -307,7 +307,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     const atividade = atividades.find(a => a.id === r.atividadeId)
     
     return aluno?.turmaId === turmaSelecionadaVis &&
-           (!etapaSelecionadaVis || atividade?.etapa.toString() === etapaSelecionadaVis)
+           (!etapaSelecionadaVis || etapaSelecionadaVis === 'all' || atividade?.etapa.toString() === etapaSelecionadaVis)
   })
 
   // Agrupar por aluno
@@ -565,7 +565,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                         <SelectValue placeholder="Todas as etapas" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">Todas as etapas</SelectItem>
+                        <SelectItem value="all">Todas as etapas</SelectItem>
                         <SelectItem value="1">Etapa 1</SelectItem>
                         <SelectItem value="2">Etapa 2</SelectItem>
                         <SelectItem value="3">Etapa 3</SelectItem>
