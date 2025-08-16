@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Student, FileSpreadsheet, Users, X } from '@phosphor-icons/react'
+import { Plus, Pencil, Trash2, Student, FileSpreadsheet, Users, X, CheckCircle, XCircle } from '@phosphor-icons/react'
 import { User } from '../../App'
 import { ImportExcelDialog } from './ImportExcelDialog'
 
@@ -71,7 +71,12 @@ export function AlunosPage({ user }: AlunosPageProps) {
     e.preventDefault()
     
     if (!formData.turmaId) {
-      toast.error('Por favor, selecione uma turma')
+      toast.error(
+        'Por favor, selecione uma turma',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
       return
     }
     
@@ -89,7 +94,12 @@ export function AlunosPage({ user }: AlunosPageProps) {
             : aluno
         )
       )
-      toast.success('Aluno atualizado com sucesso!')
+      toast.success(
+        'Aluno atualizado com sucesso!',
+        {
+          icon: <CheckCircle className="h-4 w-4" />
+        }
+      )
     } else {
       const novoAluno: Aluno = {
         id: Date.now().toString(),
@@ -98,7 +108,12 @@ export function AlunosPage({ user }: AlunosPageProps) {
       }
       
       setAlunos((currentAlunos) => [...currentAlunos, novoAluno])
-      toast.success('Aluno criado com sucesso!')
+      toast.success(
+        'Aluno criado com sucesso!',
+        {
+          icon: <CheckCircle className="h-4 w-4" />
+        }
+      )
     }
     
     setIsDialogOpen(false)
@@ -121,7 +136,12 @@ export function AlunosPage({ user }: AlunosPageProps) {
   const handleDelete = (id: string) => {
     if (confirm('Tem certeza que deseja excluir este aluno?')) {
       setAlunos((currentAlunos) => currentAlunos.filter((aluno) => aluno.id !== id))
-      toast.success('Aluno excluído com sucesso!')
+      toast.success(
+        'Aluno excluído com sucesso!',
+        {
+          icon: <Trash2 className="h-4 w-4" />
+        }
+      )
     }
   }
 
@@ -140,7 +160,12 @@ export function AlunosPage({ user }: AlunosPageProps) {
     }))
     
     setAlunos((currentAlunos) => [...currentAlunos, ...novosAlunos])
-    toast.success(`${novosAlunos.length} aluno(s) importado(s) com sucesso para a turma ${turmaSelecionada?.nome}!`)
+    toast.success(
+      `${novosAlunos.length} aluno(s) importado(s) com sucesso para a turma ${turmaSelecionada?.nome}!`,
+      {
+        icon: <FileSpreadsheet className="h-4 w-4" />
+      }
+    )
   }
 
   const handleSelecionarTodos = (checked: boolean) => {

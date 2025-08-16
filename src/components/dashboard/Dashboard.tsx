@@ -15,6 +15,8 @@ import {
 import { User } from '../../App'
 import { useErrorHandler } from '../../hooks/useErrorHandler'
 import { DataStateWrapper } from '../common/LoadingStates'
+import { DataCleanup } from '../debug/DataCleanup'
+import { DebugInfo } from '../debug/DebugInfo'
 import { useEffect, useState } from 'react'
 
 interface DashboardProps {
@@ -85,28 +87,40 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
     ? safeChamadas 
     : safeChamadas.filter((chamada: any) => {
         // Para professores, verificar se a chamada foi criada por eles
-        return chamada.professorId === user.id
+        // Se professorId não existir ou for undefined, não incluir
+        return chamada && chamada.professorId === user.id
       })
 
-  // Contar sessões de chamada únicas
+  // Contar sessões de chamada únicas (apenas chamadas válidas com presença registrada)
   const contarSessoesChamada = () => {
-    return chamadasDoUsuario.length
+    return chamadasDoUsuario.filter((chamada: any) => {
+      // Verifica se a chamada tem presençase registradas e não está vazia
+      return chamada && 
+             chamada.presencas && 
+             typeof chamada.presencas === 'object' &&
+             Object.keys(chamada.presencas).length > 0
+    }).length
   }
 
   // Calcular taxa de presença baseada nas chamadas do usuário
   const calcularTaxaPresenca = () => {
-    if (chamadasDoUsuario.length === 0) return '0%'
+    const chamadasValidas = chamadasDoUsuario.filter((chamada: any) => {
+      return chamada && 
+             chamada.presencas && 
+             typeof chamada.presencas === 'object' &&
+             Object.keys(chamada.presencas).length > 0
+    })
+    
+    if (chamadasValidas.length === 0) return '0%'
     
     let totalPresencas = 0
     let totalRegistros = 0
     
-    chamadasDoUsuario.forEach((chamada: any) => {
-      if (chamada.presencas && typeof chamada.presencas === 'object') {
-        Object.values(chamada.presencas).forEach((presente: any) => {
-          if (presente) totalPresencas++
-          totalRegistros++
-        })
-      }
+    chamadasValidas.forEach((chamada: any) => {
+      Object.values(chamada.presencas).forEach((presente: any) => {
+        if (presente) totalPresencas++
+        totalRegistros++
+      })
     })
     
     if (totalRegistros === 0) return '0%'
@@ -153,7 +167,12 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       title: 'Taxa de Presença',
       value: calcularTaxaPresenca(),
       icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
-      description: chamadasDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
+      description: chamadasDoUsuario.filter((chamada: any) => {
+        return chamada && 
+               chamada.presencas && 
+               typeof chamada.presencas === 'object' &&
+               Object.keys(chamada.presencas).length > 0
+      }).length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
       show: true
     }
   ]
@@ -169,6 +188,14 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       loadingType="skeleton"
     >
       <div className="space-y-6">
+        {/* Data Cleanup Component - only for ADM users */}
+        {user.role === 'ADM' && (
+          <div className="grid gap-4 md:grid-cols-2">
+            <DataCleanup />
+            <DebugInfo />
+          </div>
+        )}
+        
       {/* Header (sem logo e sem título “CSA Chamada”) */}
       <div>
         <h1 className="text-3xl font-bold text-foreground">
@@ -225,7 +252,12 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       )}
 
       {/* Analytics Preview Section */}
-      {chamadasDoUsuario.length > 0 && (
+      {chamadasDoUsuario.filter((chamada: any) => {
+        return chamada && 
+               chamada.presencas && 
+               typeof chamada.presencas === 'object' &&
+               Object.keys(chamada.presencas).length > 0
+      }).length > 0 && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
@@ -276,11 +308,13 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
                   <div>
                     <p className="text-sm font-medium text-purple-800">Presentes</p>
                     <p className="text-2xl font-bold text-purple-900">
-                      {chamadasDoUsuario.reduce((total: number, chamada: any) => {
-                        if (chamada.presencas && typeof chamada.presencas === 'object') {
-                          return total + Object.values(chamada.presencas).filter(Boolean).length
-                        }
-                        return total
+                      {chamadasDoUsuario.filter((chamada: any) => {
+                        return chamada && 
+                               chamada.presencas && 
+                               typeof chamada.presencas === 'object' &&
+                               Object.keys(chamada.presencas).length > 0
+                      }).reduce((total: number, chamada: any) => {
+                        return total + Object.values(chamada.presencas).filter(Boolean).length
                       }, 0)}
                     </p>
                   </div>

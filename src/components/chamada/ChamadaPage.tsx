@@ -135,7 +135,12 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   // Função para salvar chamada normal
   const salvarChamadaNormal = async () => {
     if (!atividadeSelecionada) {
-      toast.error('Selecione uma atividade')
+      toast.error(
+        'Selecione uma atividade',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
       return
     }
 
@@ -161,10 +166,20 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       // Verificar se todos os pontos foram atribuídos
       const pontosCompletos = verificarPontosCompletos(atividadeSelecionada, parseInt(atividade?.etapa || '0'))
       
-      toast.success(`Chamada salva com sucesso! ${pontosCompletos ? '✅ Pontos completos' : '⚠️ Pontos incompletos'}`)
+      toast.success(
+        `Chamada salva com sucesso! ${pontosCompletos ? '✅ Pontos completos' : '⚠️ Pontos incompletos'}`,
+        {
+          icon: <CheckCircle className="h-4 w-4" />
+        }
+      )
       setPresencas({})
     } catch (error) {
-      toast.error('Erro ao salvar chamada')
+      toast.error(
+        'Erro ao salvar chamada',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
     } finally {
       setSalvando(false)
     }
@@ -173,7 +188,12 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   // Função para chamada em lote
   const executarChamadaLote = async () => {
     if (!turmaSelecionadaLote || etapasSelecionadasLote.length === 0) {
-      toast.error('Selecione turma e etapas')
+      toast.error(
+        'Selecione turma e etapas',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
       return
     }
 
@@ -184,7 +204,12 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       )
 
       if (atividadesDaTurma.length === 0) {
-        toast.error('Nenhuma atividade encontrada para as etapas selecionadas')
+        toast.error(
+          'Nenhuma atividade encontrada para as etapas selecionadas',
+          {
+            icon: <XCircle className="h-4 w-4" />
+          }
+        )
         return
       }
 
@@ -219,18 +244,33 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         verificarPontosCompletos(atividadesDaTurma.find(a => parseInt(a.etapa) === etapa)?.id || '', etapa)
       )
 
-      toast.success(`Chamada em lote salva! ${pontosCompletos ? '✅ Pontos completos' : '⚠️ Verificar pontos'}`)
+      toast.success(
+        `Chamada em lote salva! ${pontosCompletos ? '✅ Pontos completos' : '⚠️ Verificar pontos'}`,
+        {
+          icon: <CheckCircle className="h-4 w-4" />
+        }
+      )
       setIsChamadaLoteOpen(false)
       setPresencasLote({})
     } catch (error) {
-      toast.error('Erro ao executar chamada em lote')
+      toast.error(
+        'Erro ao executar chamada em lote',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
     }
   }
 
   // Função para chamada aleatória 80%
   const executarChamadaAleatoria = async () => {
     if (!turmaSelecionadaAleatoria || !etapaSelecionadaAleatoria || !atividadeSelecionadaAleatoria) {
-      toast.error('Preencha todos os campos')
+      toast.error(
+        'Preencha todos os campos',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
       return
     }
 
@@ -244,7 +284,12 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       })
 
       if (alunosDisponiveis.length === 0) {
-        toast.error('Todos os alunos já foram chamados várias vezes')
+        toast.error(
+          'Todos os alunos já foram chamados várias vezes',
+          {
+            icon: <XCircle className="h-4 w-4" />
+          }
+        )
         return
       }
 
@@ -278,17 +323,32 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
       setRegistros([...registrosFiltrados, ...novosRegistros])
       
-      toast.success(`Chamada aleatória criada para ${alunosSelecionados.length} alunos`)
+      toast.success(
+        `Chamada aleatória criada para ${alunosSelecionados.length} alunos`,
+        {
+          icon: <Shuffle className="h-4 w-4" />
+        }
+      )
       setIsChamadaAleatoriaOpen(false)
     } catch (error) {
-      toast.error('Erro ao executar chamada aleatória')
+      toast.error(
+        'Erro ao executar chamada aleatória',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
     }
   }
 
   // Função para deletar registro
   const deletarRegistro = (registroId: string) => {
     setRegistros(registros.filter(r => r.id !== registroId))
-    toast.success('Registro deletado')
+    toast.success(
+      'Registro deletado',
+      {
+        icon: <Trash2 className="h-4 w-4" />
+      }
+    )
   }
 
   // Função para editar presença
@@ -296,7 +356,12 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     setRegistros(registros.map(r => 
       r.id === registroId ? { ...r, presente } : r
     ))
-    toast.success('Presença atualizada')
+    toast.success(
+      'Presença atualizada',
+      {
+        icon: <Edit className="h-4 w-4" />
+      }
+    )
   }
 
   // Obter registros para visualização organizada
