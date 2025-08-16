@@ -62,3 +62,55 @@
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
+
+/* Enhanced toast styling */
+.toaster {
+  --normal-bg: hsl(var(--card));
+  --normal-border: hsl(var(--border));
+  --normal-text: hsl(var(--card-foreground));
+  --success-bg: hsl(var(--card));
+  --success-border: hsl(var(--border));
+  --success-text: hsl(var(--card-foreground));
+  --error-bg: hsl(var(--card));
+  --error-border: hsl(var(--border));
+  --error-text: hsl(var(--card-foreground));
+  --warning-bg: hsl(var(--card));
+  --warning-border: hsl(var(--border));
+  --warning-text: hsl(var(--card-foreground));
+  --info-bg: hsl(var(--card));
+  --info-border: hsl(var(--border));
+  --info-text: hsl(var(--card-foreground));
+}
+
+.toaster .group {
+  pointer-events: auto;
+}
+
+[data-sonner-toast] {
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--normal-border);
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius);
+}
+
+[data-sonner-toast][data-type="success"] {
+  border-left: 3px solid #10b981;
+}
+
+[data-sonner-toast][data-type="error"] {
+  border-left: 3px solid #ef4444;
+}
+
+[data-sonner-toast][data-type="warning"] {
+  border-left: 3px solid #f59e0b;
+}
+
+[data-sonner-toast][data-type="info"] {
+  border-left: 3px solid #3b82f6;
+}
+
+[data-sonner-toast][data-type="loading"] {
+  border-left: 3px solid #6b7280;
+}

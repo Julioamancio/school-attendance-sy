@@ -1,4 +1,6 @@
 import { toast } from 'sonner'
+import { CheckCircle, XCircle, Warning, Info, Clock, Question, Users, BookOpen, Calendar } from '@phosphor-icons/react'
+import { createElement } from 'react'
 
 export interface ToastOptions {
   duration?: number
@@ -27,7 +29,12 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose
+      onAutoClose: options?.onAutoClose,
+      icon: createElement(CheckCircle, { 
+        size: 20, 
+        weight: 'fill',
+        className: 'text-green-500'
+      })
     })
   }
 
@@ -40,7 +47,12 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose
+      onAutoClose: options?.onAutoClose,
+      icon: createElement(XCircle, { 
+        size: 20, 
+        weight: 'fill',
+        className: 'text-red-500'
+      })
     })
   }
 
@@ -53,7 +65,12 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose
+      onAutoClose: options?.onAutoClose,
+      icon: createElement(Warning, { 
+        size: 20, 
+        weight: 'fill',
+        className: 'text-amber-500'
+      })
     })
   }
 
@@ -66,7 +83,12 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose
+      onAutoClose: options?.onAutoClose,
+      icon: createElement(Info, { 
+        size: 20, 
+        weight: 'fill',
+        className: 'text-blue-500'
+      })
     })
   }
 
@@ -78,7 +100,12 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose
+      onAutoClose: options?.onAutoClose,
+      icon: createElement(Clock, { 
+        size: 20, 
+        weight: 'bold',
+        className: 'text-gray-500 animate-spin'
+      })
     })
   }
 
@@ -126,7 +153,12 @@ export class ToastService {
       },
       cancel: {
         label: options?.cancelLabel || 'Cancelar'
-      }
+      },
+      icon: createElement(Question, { 
+        size: 20, 
+        weight: 'fill',
+        className: 'text-orange-500'
+      })
     })
   }
 
@@ -142,6 +174,83 @@ export class ToastService {
    */
   static dismissToast(toastId: string | number) {
     toast.dismiss(toastId)
+  }
+
+  /**
+   * Custom toast with specific icon and styling
+   */
+  static custom(
+    message: string,
+    icon: React.ReactElement,
+    type: 'success' | 'error' | 'warning' | 'info' = 'info',
+    options?: ToastOptions
+  ) {
+    const toastFn = type === 'success' ? toast.success :
+                   type === 'error' ? toast.error :
+                   type === 'warning' ? toast.warning : toast.info
+
+    return toastFn(message, {
+      duration: options?.duration || 4000,
+      action: options?.action,
+      cancel: options?.cancel,
+      onDismiss: options?.onDismiss,
+      onAutoClose: options?.onAutoClose,
+      icon
+    })
+  }
+
+  /**
+   * Attendance-specific toast
+   */
+  static attendance(message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info', options?: ToastOptions) {
+    return this.custom(
+      message,
+      createElement(Users, { 
+        size: 20, 
+        weight: 'fill',
+        className: type === 'success' ? 'text-green-500' :
+                   type === 'error' ? 'text-red-500' :
+                   type === 'warning' ? 'text-amber-500' : 'text-blue-500'
+      }),
+      type,
+      options
+    )
+  }
+
+  /**
+   * Activity-specific toast
+   */
+  static activity(message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info', options?: ToastOptions) {
+    return this.custom(
+      message,
+      createElement(BookOpen, { 
+        size: 20, 
+        weight: 'fill',
+        className: type === 'success' ? 'text-green-500' :
+                   type === 'error' ? 'text-red-500' :
+                   type === 'warning' ? 'text-amber-500' : 'text-blue-500'
+      }),
+      type,
+      options
+    )
+  }
+
+  /**
+   * Schedule-specific toast
+   */
+  static schedule(message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info', options?: ToastOptions) {
+    return this.custom(
+      message,
+      createElement(Calendar, { 
+        size: 20, 
+        weight: 'fill',
+        className: type === 'success' ? 'text-green-500' :
+                   type === 'error' ? 'text-red-500' :
+                   type === 'warning' ? 'text-amber-500' : 'text-blue-500'
+      }),
+      type,
+      options
+    )
   }
 }
 
@@ -220,10 +329,10 @@ export const CommonToasts = {
 
   // Attendance specific
   attendanceSaved: () => 
-    ToastService.success('Chamada salva com sucesso!'),
+    ToastService.attendance('Chamada salva com sucesso!', 'success'),
   
   attendanceError: (retry?: () => void) => 
-    ToastService.error('Erro ao salvar chamada.', {
+    ToastService.attendance('Erro ao salvar chamada.', 'error', {
       action: retry ? {
         label: 'Tentar Novamente',
         onClick: retry
@@ -231,10 +340,10 @@ export const CommonToasts = {
     }),
 
   attendanceExists: () => 
-    ToastService.warning('Já existe uma chamada para esta data e atividade.'),
+    ToastService.attendance('Já existe uma chamada para esta data e atividade.', 'warning'),
 
   randomAttendanceGenerated: (count: number) => 
-    ToastService.success(`Chamada aleatória gerada para ${count} alunos (80% de presença).`),
+    ToastService.attendance(`Chamada aleatória gerada para ${count} alunos (80% de presença).`, 'success'),
 
   // Batch operations
   batchSuccess: (count: number, operation: string) => 
