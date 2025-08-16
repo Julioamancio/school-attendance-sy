@@ -5,7 +5,7 @@ import { AlertTriangle, Trash2, Info } from '@phosphor-icons/react'
 import { toast } from 'sonner'
 
 export function DataCleanup() {
-  const [chamadas] = useKV<any[]>('chamadas', [])
+  const [chamadas, setChamadas] = useKV<any[]>('chamadas', [])
 
   const chamadasInconsistentes = Array.isArray(chamadas) 
     ? chamadas.filter((chamada: any) => {
@@ -32,7 +32,7 @@ export function DataCleanup() {
     console.log('Chamadas removidas:', chamadas.length - chamadasValidas.length)
     
     // Update the stored data with only valid entries
-    // Note: This would need to be implemented with a setter from useKV
+    setChamadas(chamadasValidas)
     
     toast.success(
       `${chamadas.length - chamadasValidas.length} registro(s) inconsistente(s) removido(s)`,
