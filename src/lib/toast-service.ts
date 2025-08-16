@@ -1,5 +1,4 @@
 import { toast } from 'sonner'
-import { CheckCircle, XCircle, AlertTriangle, Info, Loader } from '@phosphor-icons/react'
 
 export interface ToastOptions {
   duration?: number
@@ -28,8 +27,7 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose,
-      icon: <CheckCircle className="text-green-500" />
+      onAutoClose: options?.onAutoClose
     })
   }
 
@@ -42,8 +40,7 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose,
-      icon: <XCircle className="text-red-500" />
+      onAutoClose: options?.onAutoClose
     })
   }
 
@@ -56,8 +53,7 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose,
-      icon: <AlertTriangle className="text-yellow-500" />
+      onAutoClose: options?.onAutoClose
     })
   }
 
@@ -70,8 +66,7 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose,
-      icon: <Info className="text-blue-500" />
+      onAutoClose: options?.onAutoClose
     })
   }
 
@@ -83,8 +78,7 @@ export class ToastService {
       action: options?.action,
       cancel: options?.cancel,
       onDismiss: options?.onDismiss,
-      onAutoClose: options?.onAutoClose,
-      icon: <Loader className="text-blue-500 animate-spin" />
+      onAutoClose: options?.onAutoClose
     })
   }
 
