@@ -9,27 +9,39 @@ export function DebugInfo() {
 
   const showDebugInfo = () => {
     console.log('=== DEBUG CHAMADAS ===')
-    console.log('Total de chamadas:', Array.isArray(chamadas) ? chamadas.length : 0)
+    console.log('Total de registros de chamada:', Array.isArray(chamadas) ? chamadas.length : 0)
     console.log('Dados das chamadas:', chamadas)
     
     if (Array.isArray(chamadas)) {
-      const chamadasValidas = chamadas.filter((chamada: any) => {
-        return chamada && 
-               chamada.presencas && 
-               typeof chamada.presencas === 'object' &&
-               Object.keys(chamada.presencas).length > 0
-      })
-      console.log('Chamadas válidas:', chamadasValidas.length)
-      console.log('Chamadas válidas detalhes:', chamadasValidas)
+      // Contar registros por tipo
+      const porTipo = chamadas.reduce((acc: any, chamada: any) => {
+        const tipo = chamada?.tipo || 'indefinido'
+        acc[tipo] = (acc[tipo] || 0) + 1
+        return acc
+      }, {})
+      console.log('Registros por tipo:', porTipo)
       
-      const chamadasInvalidas = chamadas.filter((chamada: any) => {
-        return !chamada || 
-               !chamada.presencas || 
-               typeof chamada.presencas !== 'object' ||
-               Object.keys(chamada.presencas).length === 0
+      // Contar registros por atividade
+      const porAtividade = chamadas.reduce((acc: any, chamada: any) => {
+        const atividade = chamada?.atividadeId || 'indefinido'
+        acc[atividade] = (acc[atividade] || 0) + 1
+        return acc
+      }, {})
+      console.log('Registros por atividade:', porAtividade)
+      
+      // Contar presenças vs ausências
+      const presencas = chamadas.filter((c: any) => c?.presente).length
+      const ausencias = chamadas.filter((c: any) => c?.presente === false).length
+      console.log('Presenças:', presencas, 'Ausências:', ausencias)
+      
+      // Sessões únicas (atividade + data)
+      const sessoes = new Set()
+      chamadas.forEach((c: any) => {
+        if (c?.atividadeId && c?.data) {
+          sessoes.add(`${c.atividadeId}-${c.data}`)
+        }
       })
-      console.log('Chamadas inválidas:', chamadasInvalidas.length)
-      console.log('Chamadas inválidas detalhes:', chamadasInvalidas)
+      console.log('Sessões únicas de chamada:', sessoes.size)
     }
     
     toast.info(

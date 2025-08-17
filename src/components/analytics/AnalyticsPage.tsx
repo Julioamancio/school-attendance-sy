@@ -42,15 +42,14 @@ interface Aluno {
   turmaId: string
 }
 
-interface Chamada {
+interface ChamadaRegistro {
   id: string
-  data: string
-  turmaId: string
   atividadeId: string
-  professorId: string
-  tipo: 'NORMAL' | 'LOTE' | 'ALEATORIA'
-  presencas: { [alunoId: string]: boolean }
-  pontosAtribuidos?: { [alunoId: string]: number }
+  alunoId: string
+  presente: boolean
+  data: string
+  tipo: 'normal' | 'lote' | 'aleatoria'
+  etapa: number
 }
 
 interface AnalyticsPageProps {
@@ -61,7 +60,7 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
   const [turmas] = useKV<Turma[]>('turmas', [])
   const [atividades] = useKV<Atividade[]>('atividades', [])
   const [alunos] = useKV<Aluno[]>('alunos', [])
-  const [chamadas] = useKV<Chamada[]>('chamadas', [])
+  const [chamadas] = useKV<ChamadaRegistro[]>('chamadas', [])
   
   // Ensure arrays are never null/undefined
   const safeTurmas = Array.isArray(turmas) ? turmas : []
@@ -93,20 +92,25 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
         return false
       }
       
+      // Find atividade to get turma
+      const atividade = safeAtividades.find(a => a.id === chamada.atividadeId)
+      if (!atividade) return false
+      
       // Turma filter
-      if (selectedTurma !== 'all' && chamada.turmaId !== selectedTurma) {
+      if (selectedTurma !== 'all' && atividade.turmaId !== selectedTurma) {
         return false
       }
       
-      // User role filter
-      if (user.role === 'PROFESSOR' && chamada.professorId !== user.id) {
-        return false
+      // User role filter (for professors, filter by linked turmas)
+      if (user.role === 'PROFESSOR') {
+        if (!user.turmasVinculadas?.includes(atividade.turmaId)) {
+          return false
+        }
       }
       
       // Etapa filter
       if (selectedEtapa !== 'all') {
-        const atividade = safeAtividades.find(a => a.id === chamada.atividadeId)
-        if (!atividade || atividade.etapa.toString() !== selectedEtapa) {
+        if (atividade.etapa.toString() !== selectedEtapa) {
           return false
         }
       }
@@ -122,22 +126,24 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
       : safeAlunos.filter(a => a.turmaId === selectedTurma)
     
     const totalStudents = relevantStudents.length
-    const totalClasses = filteredChamadas.length
     
-    let totalPresences = 0
-    let totalAbsences = 0
-    
+    // Count unique sessions (atividade + data combinations)
+    const sessionsSet = new Set()
     filteredChamadas.forEach(chamada => {
-      if (chamada.presencas && typeof chamada.presencas === 'object') {
-        Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
-          // Only count if student is in relevant students list
-          if (relevantStudents.some(s => s.id === alunoId)) {
-            if (presente) totalPresences++
-            else totalAbsences++
-          }
-        })
-      }
+      sessionsSet.add(`${chamada.atividadeId}-${chamada.data}`)
     })
+    const totalClasses = sessionsSet.size
+    
+    // Count presences and absences from individual records
+    const totalPresences = filteredChamadas.filter(chamada => {
+      const aluno = safeAlunos.find(a => a.id === chamada.alunoId)
+      return aluno && relevantStudents.some(s => s.id === aluno.id) && chamada.presente
+    }).length
+    
+    const totalAbsences = filteredChamadas.filter(chamada => {
+      const aluno = safeAlunos.find(a => a.id === chamada.alunoId)
+      return aluno && relevantStudents.some(s => s.id === aluno.id) && !chamada.presente
+    }).length
     
     const attendanceRate = totalPresences + totalAbsences > 0 
       ? (totalPresences / (totalPresences + totalAbsences)) * 100 
@@ -163,12 +169,19 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
         dailyData[dateKey] = { date: dateKey, presentes: 0, ausentes: 0, total: 0 }
       }
       
-      if (chamada.presencas && typeof chamada.presencas === 'object') {
-        Object.values(chamada.presencas).forEach(presente => {
-          if (presente) dailyData[dateKey].presentes++
-          else dailyData[dateKey].ausentes++
-          dailyData[dateKey].total++
-        })
+      // Check if student is in relevant students
+      const aluno = safeAlunos.find(a => a.id === chamada.alunoId)
+      const relevantStudents = selectedTurma === 'all' 
+        ? safeAlunos.filter(a => filteredTurmas.some(t => t.id === a.turmaId))
+        : safeAlunos.filter(a => a.turmaId === selectedTurma)
+      
+      if (aluno && relevantStudents.some(s => s.id === aluno.id)) {
+        if (chamada.presente) {
+          dailyData[dateKey].presentes++
+        } else {
+          dailyData[dateKey].ausentes++
+        }
+        dailyData[dateKey].total++
       }
     })
     
@@ -184,16 +197,13 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
   const studentRanking = useMemo(() => {
     const studentStats: { [alunoId: string]: { presences: number, total: number } } = {}
     
+    // Count presences and total records for each student
     filteredChamadas.forEach(chamada => {
-      if (chamada.presencas && typeof chamada.presencas === 'object') {
-        Object.entries(chamada.presencas).forEach(([alunoId, presente]) => {
-          if (!studentStats[alunoId]) {
-            studentStats[alunoId] = { presences: 0, total: 0 }
-          }
-          if (presente) studentStats[alunoId].presences++
-          studentStats[alunoId].total++
-        })
+      if (!studentStats[chamada.alunoId]) {
+        studentStats[chamada.alunoId] = { presences: 0, total: 0 }
       }
+      if (chamada.presente) studentStats[chamada.alunoId].presences++
+      studentStats[chamada.alunoId].total++
     })
     
     return Object.entries(studentStats)
@@ -217,16 +227,16 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
 
   // Class types distribution
   const classTypesData = useMemo(() => {
-    const distribution = { NORMAL: 0, LOTE: 0, ALEATORIA: 0 }
+    const distribution = { normal: 0, lote: 0, aleatoria: 0 }
     
     filteredChamadas.forEach(chamada => {
       distribution[chamada.tipo]++
     })
     
     return [
-      { name: 'Normal', value: distribution.NORMAL, color: '#8b5cf6' },
-      { name: 'Lote', value: distribution.LOTE, color: '#06b6d4' },
-      { name: 'Aleatória', value: distribution.ALEATORIA, color: '#f59e0b' }
+      { name: 'Normal', value: distribution.normal, color: '#8b5cf6' },
+      { name: 'Lote', value: distribution.lote, color: '#06b6d4' },
+      { name: 'Aleatória', value: distribution.aleatoria, color: '#f59e0b' }
     ]
   }, [filteredChamadas])
 
@@ -235,19 +245,12 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
     const etapaData: { [etapa: number]: { presentes: number, total: number } } = {}
     
     filteredChamadas.forEach(chamada => {
-      const atividade = safeAtividades.find(a => a.id === chamada.atividadeId)
-      if (!atividade) return
-      
-      if (!etapaData[atividade.etapa]) {
-        etapaData[atividade.etapa] = { presentes: 0, total: 0 }
+      if (!etapaData[chamada.etapa]) {
+        etapaData[chamada.etapa] = { presentes: 0, total: 0 }
       }
       
-      if (chamada.presencas && typeof chamada.presencas === 'object') {
-        Object.values(chamada.presencas).forEach(presente => {
-          if (presente) etapaData[atividade.etapa].presentes++
-          etapaData[atividade.etapa].total++
-        })
-      }
+      if (chamada.presente) etapaData[chamada.etapa].presentes++
+      etapaData[chamada.etapa].total++
     })
     
     return Object.entries(etapaData)
@@ -258,7 +261,7 @@ export function AnalyticsPage({ user }: AnalyticsPageProps) {
         total: data.total
       }))
       .sort((a, b) => parseInt(a.etapa.split(' ')[1]) - parseInt(b.etapa.split(' ')[1]))
-  }, [filteredChamadas, safeAtividades])
+  }, [filteredChamadas])
 
   return (
     <div className="space-y-6">

@@ -86,41 +86,34 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const chamadasDoUsuario = user.role === 'ADM' 
     ? safeChamadas 
     : safeChamadas.filter((chamada: any) => {
-        // Para professores, verificar se a chamada foi criada por eles
-        // Se professorId não existir ou for undefined, não incluir
-        return chamada && chamada.professorId === user.id
+        // Para professores, verificar se a atividade pertence a uma turma vinculada
+        const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
+        return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
       })
 
-  // Contar sessões de chamada únicas (apenas chamadas válidas com presença registrada)
+  // Contar sessões de chamada únicas (contando por atividade + data)
   const contarSessoesChamada = () => {
-    return chamadasDoUsuario.filter((chamada: any) => {
-      // Verifica se a chamada tem presençase registradas e não está vazia
-      return chamada && 
-             chamada.presencas && 
-             typeof chamada.presencas === 'object' &&
-             Object.keys(chamada.presencas).length > 0
-    }).length
+    const sessoesUnicas = new Set()
+    chamadasDoUsuario.forEach((chamada: any) => {
+      if (chamada && chamada.atividadeId && chamada.data) {
+        sessoesUnicas.add(`${chamada.atividadeId}-${chamada.data}`)
+      }
+    })
+    return sessoesUnicas.size
   }
 
   // Calcular taxa de presença baseada nas chamadas do usuário
   const calcularTaxaPresenca = () => {
-    const chamadasValidas = chamadasDoUsuario.filter((chamada: any) => {
-      return chamada && 
-             chamada.presencas && 
-             typeof chamada.presencas === 'object' &&
-             Object.keys(chamada.presencas).length > 0
-    })
-    
-    if (chamadasValidas.length === 0) return '0%'
+    if (chamadasDoUsuario.length === 0) return '0%'
     
     let totalPresencas = 0
     let totalRegistros = 0
     
-    chamadasValidas.forEach((chamada: any) => {
-      Object.values(chamada.presencas).forEach((presente: any) => {
-        if (presente) totalPresencas++
+    chamadasDoUsuario.forEach((chamada: any) => {
+      if (chamada && typeof chamada.presente === 'boolean') {
+        if (chamada.presente) totalPresencas++
         totalRegistros++
-      })
+      }
     })
     
     if (totalRegistros === 0) return '0%'
@@ -167,12 +160,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       title: 'Taxa de Presença',
       value: calcularTaxaPresenca(),
       icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
-      description: chamadasDoUsuario.filter((chamada: any) => {
-        return chamada && 
-               chamada.presencas && 
-               typeof chamada.presencas === 'object' &&
-               Object.keys(chamada.presencas).length > 0
-      }).length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
+      description: chamadasDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
       show: true
     }
   ]
@@ -252,12 +240,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       )}
 
       {/* Analytics Preview Section */}
-      {chamadasDoUsuario.filter((chamada: any) => {
-        return chamada && 
-               chamada.presencas && 
-               typeof chamada.presencas === 'object' &&
-               Object.keys(chamada.presencas).length > 0
-      }).length > 0 && (
+      {chamadasDoUsuario.length > 0 && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
@@ -308,14 +291,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
                   <div>
                     <p className="text-sm font-medium text-purple-800">Presentes</p>
                     <p className="text-2xl font-bold text-purple-900">
-                      {chamadasDoUsuario.filter((chamada: any) => {
-                        return chamada && 
-                               chamada.presencas && 
-                               typeof chamada.presencas === 'object' &&
-                               Object.keys(chamada.presencas).length > 0
-                      }).reduce((total: number, chamada: any) => {
-                        return total + Object.values(chamada.presencas).filter(Boolean).length
-                      }, 0)}
+                      {chamadasDoUsuario.filter((chamada: any) => chamada && chamada.presente).length}
                     </p>
                   </div>
                   <Users className="h-8 w-8 text-purple-600" />

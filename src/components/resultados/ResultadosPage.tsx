@@ -69,35 +69,55 @@ export function ResultadosPage({ user }: ResultadosPageProps) {
     
     return alunosDaTurma.map((aluno: any) => {
       const atividadesAluno = atividadesDaTurma.map((atividade: any) => {
-        const registro = registros.find((r: any) => 
+        // Buscar todos os registros do aluno para esta atividade
+        const registrosAluno = registros.filter((r: any) => 
           r.alunoId === aluno.id && r.atividadeId === atividade.id
         )
         
-        const presente = registro?.presente || false
+        let presente = false
         let pontos = 0
         
-        if (presente && atividade.tipo === 'Participação') {
+        if (atividade.tipo === 'Participação') {
           // Para atividades de participação, calcular baseado na presença proporcional
-          const registrosAluno = registros.filter((r: any) => 
-            r.alunoId === aluno.id && r.atividadeId === atividade.id
-          )
           const presencasAluno = registrosAluno.filter(r => r.presente).length
-          const porcentagemPresenca = atividade.quantidadeAulas > 0 
-            ? presencasAluno / atividade.quantidadeAulas 
-            : 0
-          pontos = Math.min(
-            Math.round((atividade.pontosMaximos * porcentagemPresenca) * 100) / 100,
-            atividade.pontosMaximos
-          )
-        } else if (presente && atividade.tipo === 'Comum') {
-          // Para atividades comuns, usar pontos máximos (será ajustado manualmente)
-          pontos = atividade.pontosMaximos
+          const totalAulas = atividade.quantidadeAulas || registrosAluno.length
+          
+          if (totalAulas > 0) {
+            const porcentagemPresenca = presencasAluno / totalAulas
+            pontos = Math.round((atividade.pontosMaximos * porcentagemPresenca) * 100) / 100
+            presente = presencasAluno > 0 // Se teve pelo menos uma presença
+          }
+        } else if (atividade.tipo === 'Comum') {
+          // Para atividades comuns, verificar se tem pelo menos um registro presente
+          presente = registrosAluno.some(r => r.presente)
+          if (presente) {
+            pontos = atividade.pontosMaximos
+          }
         }
         
         return {
           atividadeId: atividade.id,
           atividadeNome: atividade.nome,
           presente,
+          pontos
+        }
+      })
+      
+      const totalPontos = atividadesAluno.reduce((sum, ativ) => sum + ativ.pontos, 0)
+      const totalAtividades = atividadesAluno.length
+      const presencas = atividadesAluno.filter(ativ => ativ.presente).length
+      const taxaPresenca = totalAtividades > 0 ? (presencas / totalAtividades) * 100 : 0
+      
+      return {
+        alunoId: aluno.id,
+        alunoNome: aluno.nome,
+        totalPontos,
+        totalAtividades,
+        taxaPresenca,
+        atividades: atividadesAluno
+      }
+    })
+  }
           pontos
         }
       })
