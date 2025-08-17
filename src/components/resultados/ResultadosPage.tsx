@@ -118,25 +118,6 @@ export function ResultadosPage({ user }: ResultadosPageProps) {
       }
     })
   }
-          pontos
-        }
-      })
-      
-      const totalPontos = atividadesAluno.reduce((sum, ativ) => sum + ativ.pontos, 0)
-      const totalAtividades = atividadesAluno.length
-      const presencas = atividadesAluno.filter(ativ => ativ.presente).length
-      const taxaPresenca = totalAtividades > 0 ? (presencas / totalAtividades) * 100 : 0
-      
-      return {
-        alunoId: aluno.id,
-        alunoNome: aluno.nome,
-        totalPontos,
-        totalAtividades,
-        taxaPresenca,
-        atividades: atividadesAluno
-      }
-    })
-  }
 
   const getEstatisticasGerais = () => {
     const resultados = calcularResultados()
