@@ -86,16 +86,20 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   // Estados para chamada em lote
   const [isChamadaLoteOpen, setIsChamadaLoteOpen] = useState(false)
   const [turmaSelecionadaLote, setTurmaSelecionadaLote] = useState('')
-  const [etapasSelecionadasLote, setEtapasSelecionadasLote] = useState<number[]>([])
-  const [dataChamadaLote, setDataChamadaLote] = useState(new Date().toISOString().split('T')[0])
-  const [presencasLote, setPresencasLote] = useState<Record<string, Record<string, boolean>>>({})
+  const [etapaSelecionadaLote, setEtapaSelecionadaLote] = useState('')
+  const [atividadeSelecionadaLote, setAtividadeSelecionadaLote] = useState('')
+  const [dataInicioLote, setDataInicioLote] = useState(new Date().toISOString().split('T')[0])
+  const [dataFimLote, setDataFimLote] = useState(new Date().toISOString().split('T')[0])
+  const [presencasLote, setPresencasLote] = useState<Record<string, boolean>>({})
   
   // Estados para chamada aleatória 80%
   const [isChamadaAleatoriaOpen, setIsChamadaAleatoriaOpen] = useState(false)
   const [turmaSelecionadaAleatoria, setTurmaSelecionadaAleatoria] = useState('')
   const [etapaSelecionadaAleatoria, setEtapaSelecionadaAleatoria] = useState('')
   const [atividadeSelecionadaAleatoria, setAtividadeSelecionadaAleatoria] = useState('')
-  const [dataChamadaAleatoria, setDataChamadaAleatoria] = useState(new Date().toISOString().split('T')[0])
+  const [dataInicioAleatoria, setDataInicioAleatoria] = useState(new Date().toISOString().split('T')[0])
+  const [dataFimAleatoria, setDataFimAleatoria] = useState(new Date().toISOString().split('T')[0])
+  const [tipoAleatoriaComLote, setTipoAleatoriaComLote] = useState(false) // false = apenas dia atual, true = período
   
   // Estados para visualização organizada
   const [isVisualizacaoOpen, setIsVisualizacaoOpen] = useState(false)
@@ -185,11 +189,24 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }
   }
 
+  // Função para gerar datas do período
+  const gerarDatasPeríodo = (dataInicio: string, dataFim: string): string[] => {
+    const datas: string[] = []
+    const inicio = new Date(dataInicio)
+    const fim = new Date(dataFim)
+    
+    for (let data = new Date(inicio); data <= fim; data.setDate(data.getDate() + 1)) {
+      datas.push(data.toISOString().split('T')[0])
+    }
+    
+    return datas
+  }
+
   // Função para chamada em lote
   const executarChamadaLote = async () => {
-    if (!turmaSelecionadaLote || etapasSelecionadasLote.length === 0) {
+    if (!turmaSelecionadaLote || !etapaSelecionadaLote || !atividadeSelecionadaLote) {
       toast.error(
-        'Selecione turma e etapas',
+        'Preencha todos os campos obrigatórios',
         {
           icon: <XCircle className="h-4 w-4" />
         }
@@ -198,14 +215,15 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }
 
     try {
-      const atividadesDaTurma = atividades.filter(a => 
+      const atividade = atividades.find(a => 
+        a.id === atividadeSelecionadaLote && 
         a.turmaId === turmaSelecionadaLote && 
-        etapasSelecionadasLote.includes(parseInt(a.etapa))
+        a.etapa.toString() === etapaSelecionadaLote
       )
 
-      if (atividadesDaTurma.length === 0) {
+      if (!atividade) {
         toast.error(
-          'Nenhuma atividade encontrada para as etapas selecionadas',
+          'Atividade não encontrada para a etapa selecionada',
           {
             icon: <XCircle className="h-4 w-4" />
           }
@@ -214,44 +232,43 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       }
 
       const alunosDaTurma = alunos.filter(a => a.turmaId === turmaSelecionadaLote)
+      const datasPeríodo = gerarDatasPeríodo(dataInicioLote, dataFimLote)
       const novosRegistros: ChamadaRegistro[] = []
 
-      atividadesDaTurma.forEach(atividade => {
+      // Criar registros para cada data no período
+      datasPeríodo.forEach(data => {
         alunosDaTurma.forEach(aluno => {
-          const presente = presencasLote[atividade.id]?.[aluno.id] || false
+          const presente = presencasLote[aluno.id] || false
           novosRegistros.push({
-            id: `${atividade.id}-${aluno.id}-${dataChamadaLote}`,
+            id: `${atividade.id}-${aluno.id}-${data}`,
             atividadeId: atividade.id,
             alunoId: aluno.id,
             presente,
-            data: dataChamadaLote,
+            data,
             tipo: 'lote',
             etapa: parseInt(atividade.etapa)
           })
         })
       })
 
-      // Remover registros anteriores para esta data e atividades
-      const atividadeIds = atividadesDaTurma.map(a => a.id)
+      // Remover registros anteriores para esta atividade no período
       const registrosFiltrados = registros.filter(r => 
-        !(atividadeIds.includes(r.atividadeId) && r.data === dataChamadaLote)
+        !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
       )
 
       setRegistros([...registrosFiltrados, ...novosRegistros])
 
-      // Verificar pontos para cada etapa
-      const pontosCompletos = etapasSelecionadasLote.every(etapa => 
-        verificarPontosCompletos(atividadesDaTurma.find(a => parseInt(a.etapa) === etapa)?.id || '', etapa)
-      )
-
       toast.success(
-        `Chamada em lote salva! ${pontosCompletos ? '✅ Pontos completos' : '⚠️ Verificar pontos'}`,
+        `Chamada em lote criada para ${datasPeríodo.length} dias (${alunosDaTurma.length} alunos)`,
         {
-          icon: <CheckCircle className="h-4 w-4" />
+          icon: <SquaresFour className="h-4 w-4" />
         }
       )
       setIsChamadaLoteOpen(false)
       setPresencasLote({})
+      setTurmaSelecionadaLote('')
+      setEtapaSelecionadaLote('')
+      setAtividadeSelecionadaLote('')
     } catch (error) {
       toast.error(
         'Erro ao executar chamada em lote',
@@ -275,6 +292,22 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }
 
     try {
+      const atividade = atividades.find(a => 
+        a.id === atividadeSelecionadaAleatoria && 
+        a.turmaId === turmaSelecionadaAleatoria && 
+        a.etapa.toString() === etapaSelecionadaAleatoria
+      )
+
+      if (!atividade) {
+        toast.error(
+          'Atividade não encontrada para a etapa selecionada',
+          {
+            icon: <XCircle className="h-4 w-4" />
+          }
+        )
+        return
+      }
+
       const alunosDaTurma = alunos.filter(a => a.turmaId === turmaSelecionadaAleatoria)
       
       // Filtrar alunos que não foram chamados recentemente (para evitar repetição excessiva)
@@ -299,37 +332,93 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         .sort(() => Math.random() - 0.5)
         .slice(0, quantidadeAlunos)
 
-      const novosRegistros: ChamadaRegistro[] = alunosSelecionados.map(aluno => ({
-        id: `${atividadeSelecionadaAleatoria}-${aluno.id}-${dataChamadaAleatoria}`,
-        atividadeId: atividadeSelecionadaAleatoria,
-        alunoId: aluno.id,
-        presente: false, // Inicialmente ausente para chamada aleatória
-        data: dataChamadaAleatoria,
-        tipo: 'aleatoria',
-        etapa: parseInt(etapaSelecionadaAleatoria)
-      }))
-
-      // Atualizar histórico de ausências
-      const novoHistorico = { ...historicoAusencias }
-      alunosSelecionados.forEach(aluno => {
-        novoHistorico[aluno.id] = (novoHistorico[aluno.id] || 0) + 1
-      })
-      setHistoricoAusencias(novoHistorico)
-
-      // Remover registros anteriores para esta atividade e data
-      const registrosFiltrados = registros.filter(r => 
-        !(r.atividadeId === atividadeSelecionadaAleatoria && r.data === dataChamadaAleatoria)
-      )
-
-      setRegistros([...registrosFiltrados, ...novosRegistros])
+      const novosRegistros: ChamadaRegistro[] = []
       
-      toast.success(
-        `Chamada aleatória criada para ${alunosSelecionados.length} alunos`,
-        {
-          icon: <Shuffle className="h-4 w-4" />
-        }
-      )
+      if (tipoAleatoriaComLote) {
+        // Modo período - criar para várias datas
+        const datasPeríodo = gerarDatasPeríodo(dataInicioAleatoria, dataFimAleatoria)
+        
+        datasPeríodo.forEach(data => {
+          // Para cada data, selecionar 80% aleatório novamente
+          const alunosParaData = [...alunosDisponiveis]
+            .sort(() => Math.random() - 0.5)
+            .slice(0, quantidadeAlunos)
+            
+          alunosParaData.forEach(aluno => {
+            novosRegistros.push({
+              id: `${atividade.id}-${aluno.id}-${data}`,
+              atividadeId: atividade.id,
+              alunoId: aluno.id,
+              presente: false, // Inicialmente ausente para chamada aleatória
+              data,
+              tipo: 'aleatoria',
+              etapa: parseInt(atividade.etapa)
+            })
+          })
+        })
+        
+        // Atualizar histórico de ausências
+        const novoHistorico = { ...historicoAusencias }
+        alunosSelecionados.forEach(aluno => {
+          novoHistorico[aluno.id] = (novoHistorico[aluno.id] || 0) + datasPeríodo.length
+        })
+        setHistoricoAusencias(novoHistorico)
+
+        // Remover registros anteriores para esta atividade no período
+        const registrosFiltrados = registros.filter(r => 
+          !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
+        )
+
+        setRegistros([...registrosFiltrados, ...novosRegistros])
+        
+        toast.success(
+          `Chamada aleatória 80% criada para ${datasPeríodo.length} dias`,
+          {
+            icon: <Shuffle className="h-4 w-4" />
+          }
+        )
+      } else {
+        // Modo dia único
+        const dataAtual = dataInicioAleatoria
+        
+        alunosSelecionados.forEach(aluno => {
+          novosRegistros.push({
+            id: `${atividade.id}-${aluno.id}-${dataAtual}`,
+            atividadeId: atividade.id,
+            alunoId: aluno.id,
+            presente: false, // Inicialmente ausente para chamada aleatória
+            data: dataAtual,
+            tipo: 'aleatoria',
+            etapa: parseInt(atividade.etapa)
+          })
+        })
+
+        // Atualizar histórico de ausências
+        const novoHistorico = { ...historicoAusencias }
+        alunosSelecionados.forEach(aluno => {
+          novoHistorico[aluno.id] = (novoHistorico[aluno.id] || 0) + 1
+        })
+        setHistoricoAusencias(novoHistorico)
+
+        // Remover registros anteriores para esta atividade e data
+        const registrosFiltrados = registros.filter(r => 
+          !(r.atividadeId === atividade.id && r.data === dataAtual)
+        )
+
+        setRegistros([...registrosFiltrados, ...novosRegistros])
+        
+        toast.success(
+          `Chamada aleatória criada para ${alunosSelecionados.length} alunos`,
+          {
+            icon: <Shuffle className="h-4 w-4" />
+          }
+        )
+      }
+
       setIsChamadaAleatoriaOpen(false)
+      setTurmaSelecionadaAleatoria('')
+      setEtapaSelecionadaAleatoria('')
+      setAtividadeSelecionadaAleatoria('')
     } catch (error) {
       toast.error(
         'Erro ao executar chamada aleatória',
@@ -399,12 +488,12 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 Chamada em Lote
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-4xl">
+            <DialogContent className="max-w-2xl">
               <DialogHeader>
-                <DialogTitle>Chamada em Lote por Turma</DialogTitle>
+                <DialogTitle>Chamada em Lote por Período</DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label>Turma</Label>
                     <Select value={turmaSelecionadaLote} onValueChange={setTurmaSelecionadaLote}>
@@ -422,77 +511,124 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                   </div>
                   
                   <div>
-                    <Label>Etapas</Label>
-                    <div className="flex gap-2 mt-1">
-                      {[1, 2, 3].map(etapa => (
-                        <div key={etapa} className="flex items-center space-x-2">
-                          <Checkbox 
-                            id={`etapa-${etapa}`}
-                            checked={etapasSelecionadasLote.includes(etapa)}
-                            onCheckedChange={(checked) => {
-                              if (checked) {
-                                setEtapasSelecionadasLote([...etapasSelecionadasLote, etapa])
-                              } else {
-                                setEtapasSelecionadasLote(etapasSelecionadasLote.filter(e => e !== etapa))
-                              }
-                            }}
-                          />
-                          <Label htmlFor={`etapa-${etapa}`}>Etapa {etapa}</Label>
-                        </div>
-                      ))}
-                    </div>
+                    <Label>Etapa</Label>
+                    <Select value={etapaSelecionadaLote} onValueChange={setEtapaSelecionadaLote}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione a etapa" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="1">Etapa 1</SelectItem>
+                        <SelectItem value="2">Etapa 2</SelectItem>
+                        <SelectItem value="3">Etapa 3</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Atividade</Label>
+                  <Select value={atividadeSelecionadaLote} onValueChange={setAtividadeSelecionadaLote}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione a atividade" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {atividades
+                        .filter(a => 
+                          a.turmaId === turmaSelecionadaLote && 
+                          a.etapa.toString() === etapaSelecionadaLote
+                        )
+                        .map(atividade => (
+                          <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
+                            {atividade.nome} - Etapa {atividade.etapa} ({atividade.pontosMaximos} pts)
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Data Início</Label>
+                    <Input 
+                      type="date" 
+                      value={dataInicioLote}
+                      onChange={(e) => setDataInicioLote(e.target.value)}
+                    />
                   </div>
                   
                   <div>
-                    <Label>Data da Chamada</Label>
+                    <Label>Data Fim</Label>
                     <Input 
                       type="date" 
-                      value={dataChamadaLote}
-                      onChange={(e) => setDataChamadaLote(e.target.value)}
+                      value={dataFimLote}
+                      onChange={(e) => setDataFimLote(e.target.value)}
                     />
                   </div>
                 </div>
 
-                {turmaSelecionadaLote && etapasSelecionadasLote.length > 0 && (
+                {turmaSelecionadaLote && atividadeSelecionadaLote && (
                   <div className="space-y-4">
-                    {atividades
-                      .filter(a => a.turmaId === turmaSelecionadaLote && etapasSelecionadasLote.includes(a.etapa))
-                      .map(atividade => (
-                        <Card key={atividade.id}>
-                          <CardHeader>
-                            <CardTitle className="text-lg">
-                              {atividade.nome} - Etapa {atividade.etapa}
-                              <Badge className="ml-2">{atividade.pontosMaximos} pts</Badge>
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-                              {alunos
-                                .filter(a => a.turmaId === turmaSelecionadaLote)
-                                .map(aluno => (
-                                  <div key={aluno.id} className="flex items-center space-x-2">
-                                    <Checkbox 
-                                      id={`${atividade.id}-${aluno.id}`}
-                                      checked={presencasLote[atividade.id]?.[aluno.id] || false}
-                                      onCheckedChange={(checked) => {
-                                        setPresencasLote(prev => ({
-                                          ...prev,
-                                          [atividade.id]: {
-                                            ...prev[atividade.id],
-                                            [aluno.id]: checked as boolean
-                                          }
-                                        }))
-                                      }}
-                                    />
-                                    <Label htmlFor={`${atividade.id}-${aluno.id}`} className="text-sm">
-                                      {aluno.nome}
-                                    </Label>
-                                  </div>
-                                ))}
+                    <div className="border-t pt-4">
+                      <h4 className="font-medium mb-3">Configurar Presença dos Alunos</h4>
+                      <div className="flex gap-2 mb-3">
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => {
+                            const novasPresencas: Record<string, boolean> = {}
+                            alunos
+                              .filter(a => a.turmaId === turmaSelecionadaLote)
+                              .forEach(aluno => {
+                                novasPresencas[aluno.id] = true
+                              })
+                            setPresencasLote(novasPresencas)
+                          }}
+                          className="flex items-center gap-1"
+                        >
+                          <CheckCircle className="h-3 w-3" />
+                          Todos Presentes
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => {
+                            const novasPresencas: Record<string, boolean> = {}
+                            alunos
+                              .filter(a => a.turmaId === turmaSelecionadaLote)
+                              .forEach(aluno => {
+                                novasPresencas[aluno.id] = false
+                              })
+                            setPresencasLote(novasPresencas)
+                          }}
+                          className="flex items-center gap-1"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          Todos Ausentes
+                        </Button>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-2 max-h-40 overflow-y-auto">
+                        {alunos
+                          .filter(a => a.turmaId === turmaSelecionadaLote)
+                          .map(aluno => (
+                            <div key={aluno.id} className="flex items-center space-x-2">
+                              <Checkbox 
+                                id={`lote-${aluno.id}`}
+                                checked={presencasLote[aluno.id] || false}
+                                onCheckedChange={(checked) => {
+                                  setPresencasLote(prev => ({
+                                    ...prev,
+                                    [aluno.id]: checked as boolean
+                                  }))
+                                }}
+                              />
+                              <Label htmlFor={`lote-${aluno.id}`} className="text-sm">
+                                {aluno.nome}
+                              </Label>
                             </div>
-                          </CardContent>
-                        </Card>
-                      ))}
+                          ))}
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -500,8 +636,11 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                   <Button variant="outline" onClick={() => setIsChamadaLoteOpen(false)}>
                     Cancelar
                   </Button>
-                  <Button onClick={executarChamadaLote}>
-                    Salvar Chamada em Lote
+                  <Button 
+                    onClick={executarChamadaLote}
+                    disabled={!turmaSelecionadaLote || !etapaSelecionadaLote || !atividadeSelecionadaLote}
+                  >
+                    Criar Chamada em Lote
                   </Button>
                 </div>
               </div>
@@ -515,7 +654,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 Chamada 80% Aleatória
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-w-lg">
               <DialogHeader>
                 <DialogTitle>Chamada 80% Aleatória</DialogTitle>
               </DialogHeader>
@@ -573,20 +712,77 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                   </Select>
                 </div>
 
-                <div>
-                  <Label>Data da Chamada</Label>
-                  <Input 
-                    type="date" 
-                    value={dataChamadaAleatoria}
-                    onChange={(e) => setDataChamadaAleatoria(e.target.value)}
-                  />
+                <div className="space-y-3">
+                  <Label>Tipo de Chamada</Label>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center space-x-2">
+                      <Checkbox 
+                        id="tipo-dia"
+                        checked={!tipoAleatoriaComLote}
+                        onCheckedChange={() => setTipoAleatoriaComLote(false)}
+                      />
+                      <Label htmlFor="tipo-dia">Chamada do dia</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Checkbox 
+                        id="tipo-periodo"
+                        checked={tipoAleatoriaComLote}
+                        onCheckedChange={() => setTipoAleatoriaComLote(true)}
+                      />
+                      <Label htmlFor="tipo-periodo">Chamada para período</Label>
+                    </div>
+                  </div>
+                </div>
+
+                {!tipoAleatoriaComLote ? (
+                  <div>
+                    <Label>Data da Chamada</Label>
+                    <Input 
+                      type="date" 
+                      value={dataInicioAleatoria}
+                      onChange={(e) => setDataInicioAleatoria(e.target.value)}
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Data Início</Label>
+                      <Input 
+                        type="date" 
+                        value={dataInicioAleatoria}
+                        onChange={(e) => setDataInicioAleatoria(e.target.value)}
+                      />
+                    </div>
+                    
+                    <div>
+                      <Label>Data Fim</Label>
+                      <Input 
+                        type="date" 
+                        value={dataFimAleatoria}
+                        onChange={(e) => setDataFimAleatoria(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-blue-50 p-3 rounded border">
+                  <p className="text-sm text-blue-700">
+                    <strong>ℹ️ Chamada 80% Aleatória:</strong><br/>
+                    {!tipoAleatoriaComLote 
+                      ? "Será selecionado aleatoriamente 80% dos alunos para marcação de ausência no dia escolhido."
+                      : "Será criada uma seleção aleatória de 80% dos alunos para cada dia do período escolhido."
+                    }
+                  </p>
                 </div>
 
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setIsChamadaAleatoriaOpen(false)}>
                     Cancelar
                   </Button>
-                  <Button onClick={executarChamadaAleatoria}>
+                  <Button 
+                    onClick={executarChamadaAleatoria}
+                    disabled={!turmaSelecionadaAleatoria || !etapaSelecionadaAleatoria || !atividadeSelecionadaAleatoria}
+                  >
                     Executar Chamada Aleatória
                   </Button>
                 </div>
