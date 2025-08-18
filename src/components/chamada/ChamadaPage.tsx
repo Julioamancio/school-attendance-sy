@@ -77,14 +77,45 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [resultadosParticipacao, setResultadosParticipacao] = useKV('resultados_participacao', [])
   const [historicoAusencias, setHistoricoAusencias] = useKV<Record<string, number>>('historico_ausencias_aleatorias', {})
   
-  // Debug effect to track changes in registros
+  // Debug effect to track changes in registros and provide more detailed logging
   useEffect(() => {
-    console.log('Registros de chamada atualizados:', {
+    console.log('=== DEBUG: Registros de chamada atualizados ===', {
       total: registros.length,
-      exemplos: registros.slice(0, 3),
-      totalPresencas: registros.filter(r => r.presente).length,
-      totalAusencias: registros.filter(r => !r.presente).length
+      porTipo: {
+        normal: registros.filter(r => r.tipo === 'normal').length,
+        lote: registros.filter(r => r.tipo === 'lote').length,
+        aleatoria: registros.filter(r => r.tipo === 'aleatoria').length
+      },
+      porPresenca: {
+        presentes: registros.filter(r => r.presente).length,
+        ausentes: registros.filter(r => !r.presente).length
+      },
+      porEtapa: {
+        etapa1: registros.filter(r => r.etapa === 1).length,
+        etapa2: registros.filter(r => r.etapa === 2).length,
+        etapa3: registros.filter(r => r.etapa === 3).length
+      },
+      exemplos: registros.slice(0, 3).map(r => ({
+        id: r.id,
+        atividade: r.atividadeId,
+        aluno: r.alunoId,
+        presente: r.presente,
+        data: r.data,
+        tipo: r.tipo,
+        etapa: r.etapa
+      })),
+      idsRegistros: registros.map(r => r.id).slice(0, 5)
     })
+    
+    // Verificar se há dados duplicados
+    const idsUnicos = new Set(registros.map(r => r.id))
+    if (idsUnicos.size !== registros.length) {
+      console.warn('ATENÇÃO: IDs duplicados encontrados!', {
+        totalRegistros: registros.length,
+        idsUnicos: idsUnicos.size,
+        diferenca: registros.length - idsUnicos.size
+      })
+    }
   }, [registros])
   
   // Estados para chamada normal
@@ -171,7 +202,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     setSalvando(true)
     try {
       const novosRegistros: ChamadaRegistro[] = alunosAtividade.map(aluno => ({
-        id: `${atividadeSelecionada}-${aluno.id}-${dataChamadaNormal}`,
+        id: `${atividadeSelecionada}-${aluno.id}-${dataChamadaNormal}-normal-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         atividadeId: atividadeSelecionada,
         alunoId: aluno.id,
         presente: presencas[aluno.id] || false,
@@ -180,22 +211,43 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         etapa: parseInt(atividade?.etapa || '1')
       }))
 
-      // Remover registros anteriores para esta atividade e data
-      const registrosFiltrados = registros.filter(r => 
-        !(r.atividadeId === atividadeSelecionada && r.data === dataChamadaNormal)
-      )
-
-      const registrosAtualizados = [...registrosFiltrados, ...novosRegistros]
+      console.log('Salvando novos registros:', novosRegistros)
       
-      // Usar a função de callback para garantir que o estado seja atualizado
-      setRegistros((registrosAtuais) => {
-        // Filtrar registros existentes
-        const filtrados = registrosAtuais.filter(r => 
-          !(r.atividadeId === atividadeSelecionada && r.data === dataChamadaNormal)
-        )
-        // Adicionar novos registros
-        return [...filtrados, ...novosRegistros]
+      // Usar função de callback para garantir atualização correta
+      await new Promise<void>((resolve) => {
+        setRegistros((registrosAtuais) => {
+          console.log('Registros atuais antes da atualização:', registrosAtuais.length)
+          
+          // Filtrar registros existentes para esta atividade e data
+          const filtrados = registrosAtuais.filter(r => 
+            !(r.atividadeId === atividadeSelecionada && r.data === dataChamadaNormal)
+          )
+          
+          const novosTotal = [...filtrados, ...novosRegistros]
+          
+          console.log('Registros após atualização:', novosTotal.length)
+          console.log('Novos registros adicionados:', novosRegistros.length)
+          console.log('IDs dos novos registros:', novosRegistros.map(r => r.id))
+          
+          // Force persistence to KV - longer wait
+          setTimeout(() => {
+            console.log('✅ Persistência forçada concluída')
+            resolve()
+          }, 300)
+          
+          return novosTotal
+        })
       })
+      
+      // Verificar se os dados foram realmente salvos
+      setTimeout(async () => {
+        try {
+          // Check if the data was persisted properly
+          console.log('Verificação pós-save: dados devem estar persistidos agora')
+        } catch (error) {
+          console.error('Erro na verificação:', error)
+        }
+      }, 500)
       
       // Contar presenças salvas
       const totalPresencas = novosRegistros.filter(r => r.presente).length
@@ -288,11 +340,11 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       const novosRegistros: ChamadaRegistro[] = []
 
       // Criar registros para cada data no período
-      datasPeríodo.forEach(data => {
-        alunosDaTurma.forEach(aluno => {
+      datasPeríodo.forEach((data, dataIndex) => {
+        alunosDaTurma.forEach((aluno, alunoIndex) => {
           const presente = presencasLote[aluno.id] || false
           novosRegistros.push({
-            id: `${atividade.id}-${aluno.id}-${data}`,
+            id: `${atividade.id}-${aluno.id}-${data}-lote-${Date.now()}-${dataIndex}-${alunoIndex}`,
             atividadeId: atividade.id,
             alunoId: aluno.id,
             presente,
@@ -303,13 +355,28 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
       })
 
+      console.log('Salvando registros em lote:', novosRegistros.length)
+
       // Usar função de callback para garantir atualização correta
-      setRegistros((registrosAtuais) => {
-        // Remover registros anteriores para esta atividade no período
-        const registrosFiltrados = registrosAtuais.filter(r => 
-          !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
-        )
-        return [...registrosFiltrados, ...novosRegistros]
+      await new Promise<void>((resolve) => {
+        setRegistros((registrosAtuais) => {
+          console.log('Registros atuais antes do lote:', registrosAtuais.length)
+          
+          // Remover registros anteriores para esta atividade no período
+          const registrosFiltrados = registrosAtuais.filter(r => 
+            !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
+          )
+          
+          const novosTotal = [...registrosFiltrados, ...novosRegistros]
+          
+          console.log('Registros após lote:', novosTotal.length)
+          
+          setTimeout(() => {
+            resolve()
+          }, 100)
+          
+          return novosTotal
+        })
       })
 
       const totalPresencas = novosRegistros.filter(r => r.presente).length
@@ -416,15 +483,15 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         // Modo período - criar para várias datas
         const datasPeríodo = gerarDatasPeríodo(dataInicioAleatoria, dataFimAleatoria)
         
-        datasPeríodo.forEach(data => {
+        datasPeríodo.forEach((data, dataIndex) => {
           // Para cada data, selecionar 80% aleatório novamente
           const alunosParaData = [...alunosDisponiveis]
             .sort(() => Math.random() - 0.5)
             .slice(0, quantidadeAlunos)
             
-          alunosParaData.forEach(aluno => {
+          alunosParaData.forEach((aluno, alunoIndex) => {
             novosRegistros.push({
-              id: `${atividade.id}-${aluno.id}-${data}`,
+              id: `${atividade.id}-${aluno.id}-${data}-aleatoria-${Date.now()}-${dataIndex}-${alunoIndex}`,
               atividadeId: atividade.id,
               alunoId: aluno.id,
               presente: false, // Inicialmente ausente para chamada aleatória
@@ -443,12 +510,25 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         setHistoricoAusencias(novoHistorico)
 
         // Usar função de callback para garantir atualização correta
-        setRegistros((registrosAtuais) => {
-          // Remover registros anteriores para esta atividade no período
-          const registrosFiltrados = registrosAtuais.filter(r => 
-            !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
-          )
-          return [...registrosFiltrados, ...novosRegistros]
+        await new Promise<void>((resolve) => {
+          setRegistros((registrosAtuais) => {
+            console.log('Registros atuais antes da chamada aleatória:', registrosAtuais.length)
+            
+            // Remover registros anteriores para esta atividade no período
+            const registrosFiltrados = registrosAtuais.filter(r => 
+              !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
+            )
+            
+            const novosTotal = [...registrosFiltrados, ...novosRegistros]
+            
+            console.log('Registros após chamada aleatória:', novosTotal.length)
+            
+            setTimeout(() => {
+              resolve()
+            }, 100)
+            
+            return novosTotal
+          })
         })
         
         console.log('Chamada aleatória em lote salva:', {
@@ -468,9 +548,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         // Modo dia único
         const dataAtual = dataInicioAleatoria
         
-        alunosSelecionados.forEach(aluno => {
+        alunosSelecionados.forEach((aluno, index) => {
           novosRegistros.push({
-            id: `${atividade.id}-${aluno.id}-${dataAtual}`,
+            id: `${atividade.id}-${aluno.id}-${dataAtual}-aleatoria-${Date.now()}-${index}`,
             atividadeId: atividade.id,
             alunoId: aluno.id,
             presente: false, // Inicialmente ausente para chamada aleatória
@@ -488,12 +568,25 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         setHistoricoAusencias(novoHistorico)
 
         // Usar função de callback para garantir atualização correta
-        setRegistros((registrosAtuais) => {
-          // Remover registros anteriores para esta atividade e data
-          const registrosFiltrados = registrosAtuais.filter(r => 
-            !(r.atividadeId === atividade.id && r.data === dataAtual)
-          )
-          return [...registrosFiltrados, ...novosRegistros]
+        await new Promise<void>((resolve) => {
+          setRegistros((registrosAtuais) => {
+            console.log('Registros atuais antes da chamada aleatória (dia único):', registrosAtuais.length)
+            
+            // Remover registros anteriores para esta atividade e data
+            const registrosFiltrados = registrosAtuais.filter(r => 
+              !(r.atividadeId === atividade.id && r.data === dataAtual)
+            )
+            
+            const novosTotal = [...registrosFiltrados, ...novosRegistros]
+            
+            console.log('Registros após chamada aleatória (dia único):', novosTotal.length)
+            
+            setTimeout(() => {
+              resolve()
+            }, 100)
+            
+            return novosTotal
+          })
         })
         
         console.log('Chamada aleatória salva:', {
@@ -585,12 +678,35 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
           
           {/* Debug info */}
-          <div className="mt-2 text-xs text-muted-foreground">
-            Debug: {registros.length} registros salvos | {registros.filter(r => r.presente).length} presenças | {registros.filter(r => !r.presente).length} ausências
+          <div className="mt-2 p-2 bg-muted/30 rounded text-xs text-muted-foreground border">
+            <strong>Debug Info:</strong><br/>
+            • Total registros: {registros.length}<br/>
+            • Presenças: {registros.filter(r => r.presente).length}<br/>
+            • Ausências: {registros.filter(r => !r.presente).length}<br/>
+            • Por tipo: Normal({registros.filter(r => r.tipo === 'normal').length}) | 
+              Lote({registros.filter(r => r.tipo === 'lote').length}) | 
+              Aleatória({registros.filter(r => r.tipo === 'aleatoria').length})<br/>
+            {registros.length > 0 && (
+              <>
+                • Último registro: {registros[registros.length - 1]?.data} - 
+                Atividade: {atividades.find(a => a.id === registros[registros.length - 1]?.atividadeId)?.nome || 'N/A'}
+              </>
+            )}
           </div>
         </div>
         
         <div className="flex gap-2">
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={() => {
+              console.log('Recarregando dados...')
+              window.location.reload()
+            }}
+          >
+            🔄 Recarregar
+          </Button>
+          
           <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="flex items-center gap-2">

@@ -105,7 +105,8 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       totalChamadas: safeChamadas.length,
       chamadasDoUsuario: chamadasDoUsuario.length,
       sessoesUnicas: sessoesUnicas.size,
-      exemplosChamadas: chamadasDoUsuario.slice(0, 3)
+      exemplosChamadas: chamadasDoUsuario.slice(0, 3),
+      estruturaChamada: chamadasDoUsuario.length > 0 ? chamadasDoUsuario[0] : 'nenhuma chamada'
     })
     
     return sessoesUnicas.size
