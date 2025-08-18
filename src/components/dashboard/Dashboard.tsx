@@ -99,6 +99,15 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
         sessoesUnicas.add(`${chamada.atividadeId}-${chamada.data}`)
       }
     })
+    
+    // Debug para entender os dados
+    console.log('Dados de chamada para contagem:', {
+      totalChamadas: safeChamadas.length,
+      chamadasDoUsuario: chamadasDoUsuario.length,
+      sessoesUnicas: sessoesUnicas.size,
+      exemplosChamadas: chamadasDoUsuario.slice(0, 3)
+    })
+    
     return sessoesUnicas.size
   }
 
@@ -114,6 +123,13 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
         if (chamada.presente) totalPresencas++
         totalRegistros++
       }
+    })
+    
+    // Debug para entender os dados de presença
+    console.log('Dados de presença:', {
+      totalPresencas,
+      totalRegistros,
+      taxaCalculada: totalRegistros > 0 ? Math.round((totalPresencas / totalRegistros) * 100) + '%' : '0%'
     })
     
     if (totalRegistros === 0) return '0%'

@@ -77,6 +77,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [resultadosParticipacao, setResultadosParticipacao] = useKV('resultados_participacao', [])
   const [historicoAusencias, setHistoricoAusencias] = useKV<Record<string, number>>('historico_ausencias_aleatorias', {})
   
+  // Debug effect to track changes in registros
+  useEffect(() => {
+    console.log('Registros de chamada atualizados:', {
+      total: registros.length,
+      exemplos: registros.slice(0, 3),
+      totalPresencas: registros.filter(r => r.presente).length,
+      totalAusencias: registros.filter(r => !r.presente).length
+    })
+  }, [registros])
+  
   // Estados para chamada normal
   const [atividadeSelecionada, setAtividadeSelecionada] = useState('')
   const [presencas, setPresencas] = useState<Record<string, boolean>>({})
@@ -148,6 +158,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       return
     }
 
+    if (alunosAtividade.length === 0) {
+      toast.error(
+        'Nenhum aluno encontrado para esta atividade',
+        {
+          icon: <XCircle className="h-4 w-4" />
+        }
+      )
+      return
+    }
+
     setSalvando(true)
     try {
       const novosRegistros: ChamadaRegistro[] = alunosAtividade.map(aluno => ({
@@ -157,7 +177,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         presente: presencas[aluno.id] || false,
         data: dataChamadaNormal,
         tipo: 'normal' as const,
-        etapa: parseInt(atividade?.etapa || '0')
+        etapa: parseInt(atividade?.etapa || '1')
       }))
 
       // Remover registros anteriores para esta atividade e data
@@ -165,19 +185,40 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         !(r.atividadeId === atividadeSelecionada && r.data === dataChamadaNormal)
       )
 
-      setRegistros([...registrosFiltrados, ...novosRegistros])
+      const registrosAtualizados = [...registrosFiltrados, ...novosRegistros]
       
-      // Verificar se todos os pontos foram atribuídos
-      const pontosCompletos = verificarPontosCompletos(atividadeSelecionada, parseInt(atividade?.etapa || '0'))
+      // Usar a função de callback para garantir que o estado seja atualizado
+      setRegistros((registrosAtuais) => {
+        // Filtrar registros existentes
+        const filtrados = registrosAtuais.filter(r => 
+          !(r.atividadeId === atividadeSelecionada && r.data === dataChamadaNormal)
+        )
+        // Adicionar novos registros
+        return [...filtrados, ...novosRegistros]
+      })
+      
+      // Contar presenças salvas
+      const totalPresencas = novosRegistros.filter(r => r.presente).length
       
       toast.success(
-        `Chamada salva com sucesso! ${pontosCompletos ? '✅ Pontos completos' : '⚠️ Pontos incompletos'}`,
+        `Chamada salva com sucesso! ${totalPresencas}/${alunosAtividade.length} alunos presentes`,
         {
           icon: <CheckCircle className="h-4 w-4" />
         }
       )
+      
       setPresencas({})
+      
+      console.log('Chamada salva:', {
+        atividade: atividade?.nome,
+        data: dataChamadaNormal,
+        totalAlunos: alunosAtividade.length,
+        totalPresencas,
+        registros: novosRegistros
+      })
+      
     } catch (error) {
+      console.error('Erro ao salvar chamada:', error)
       toast.error(
         'Erro ao salvar chamada',
         {
@@ -232,6 +273,17 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       }
 
       const alunosDaTurma = alunos.filter(a => a.turmaId === turmaSelecionadaLote)
+      
+      if (alunosDaTurma.length === 0) {
+        toast.error(
+          'Nenhum aluno encontrado para esta turma',
+          {
+            icon: <XCircle className="h-4 w-4" />
+          }
+        )
+        return
+      }
+
       const datasPeríodo = gerarDatasPeríodo(dataInicioLote, dataFimLote)
       const novosRegistros: ChamadaRegistro[] = []
 
@@ -251,25 +303,41 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
       })
 
-      // Remover registros anteriores para esta atividade no período
-      const registrosFiltrados = registros.filter(r => 
-        !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
-      )
+      // Usar função de callback para garantir atualização correta
+      setRegistros((registrosAtuais) => {
+        // Remover registros anteriores para esta atividade no período
+        const registrosFiltrados = registrosAtuais.filter(r => 
+          !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
+        )
+        return [...registrosFiltrados, ...novosRegistros]
+      })
 
-      setRegistros([...registrosFiltrados, ...novosRegistros])
+      const totalPresencas = novosRegistros.filter(r => r.presente).length
+      const totalRegistros = novosRegistros.length
 
       toast.success(
-        `Chamada em lote criada para ${datasPeríodo.length} dias (${alunosDaTurma.length} alunos)`,
+        `Chamada em lote criada para ${datasPeríodo.length} dias (${alunosDaTurma.length} alunos) - ${totalPresencas}/${totalRegistros} presenças`,
         {
           icon: <SquaresFour className="h-4 w-4" />
         }
       )
+      
+      console.log('Chamada em lote salva:', {
+        atividade: atividade.nome,
+        periodo: `${dataInicioLote} a ${dataFimLote}`,
+        totalDias: datasPeríodo.length,
+        totalAlunos: alunosDaTurma.length,
+        totalRegistros,
+        totalPresencas
+      })
+      
       setIsChamadaLoteOpen(false)
       setPresencasLote({})
       setTurmaSelecionadaLote('')
       setEtapaSelecionadaLote('')
       setAtividadeSelecionadaLote('')
     } catch (error) {
+      console.error('Erro ao executar chamada em lote:', error)
       toast.error(
         'Erro ao executar chamada em lote',
         {
@@ -309,6 +377,16 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       }
 
       const alunosDaTurma = alunos.filter(a => a.turmaId === turmaSelecionadaAleatoria)
+      
+      if (alunosDaTurma.length === 0) {
+        toast.error(
+          'Nenhum aluno encontrado para esta turma',
+          {
+            icon: <XCircle className="h-4 w-4" />
+          }
+        )
+        return
+      }
       
       // Filtrar alunos que não foram chamados recentemente (para evitar repetição excessiva)
       const alunosDisponiveis = alunosDaTurma.filter(aluno => {
@@ -364,15 +442,24 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
         setHistoricoAusencias(novoHistorico)
 
-        // Remover registros anteriores para esta atividade no período
-        const registrosFiltrados = registros.filter(r => 
-          !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
-        )
-
-        setRegistros([...registrosFiltrados, ...novosRegistros])
+        // Usar função de callback para garantir atualização correta
+        setRegistros((registrosAtuais) => {
+          // Remover registros anteriores para esta atividade no período
+          const registrosFiltrados = registrosAtuais.filter(r => 
+            !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data))
+          )
+          return [...registrosFiltrados, ...novosRegistros]
+        })
+        
+        console.log('Chamada aleatória em lote salva:', {
+          atividade: atividade.nome,
+          periodo: `${dataInicioAleatoria} a ${dataFimAleatoria}`,
+          totalDias: datasPeríodo.length,
+          totalRegistros: novosRegistros.length
+        })
         
         toast.success(
-          `Chamada aleatória 80% criada para ${datasPeríodo.length} dias`,
+          `Chamada aleatória 80% criada para ${datasPeríodo.length} dias (${novosRegistros.length} registros)`,
           {
             icon: <Shuffle className="h-4 w-4" />
           }
@@ -400,12 +487,21 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
         setHistoricoAusencias(novoHistorico)
 
-        // Remover registros anteriores para esta atividade e data
-        const registrosFiltrados = registros.filter(r => 
-          !(r.atividadeId === atividade.id && r.data === dataAtual)
-        )
-
-        setRegistros([...registrosFiltrados, ...novosRegistros])
+        // Usar função de callback para garantir atualização correta
+        setRegistros((registrosAtuais) => {
+          // Remover registros anteriores para esta atividade e data
+          const registrosFiltrados = registrosAtuais.filter(r => 
+            !(r.atividadeId === atividade.id && r.data === dataAtual)
+          )
+          return [...registrosFiltrados, ...novosRegistros]
+        })
+        
+        console.log('Chamada aleatória salva:', {
+          atividade: atividade.nome,
+          data: dataAtual,
+          totalAlunos: alunosSelecionados.length,
+          registros: novosRegistros
+        })
         
         toast.success(
           `Chamada aleatória criada para ${alunosSelecionados.length} alunos`,
@@ -420,6 +516,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       setEtapaSelecionadaAleatoria('')
       setAtividadeSelecionadaAleatoria('')
     } catch (error) {
+      console.error('Erro ao executar chamada aleatória:', error)
       toast.error(
         'Erro ao executar chamada aleatória',
         {
@@ -431,7 +528,11 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
   // Função para deletar registro
   const deletarRegistro = (registroId: string) => {
-    setRegistros(registros.filter(r => r.id !== registroId))
+    setRegistros((registrosAtuais) => {
+      const novosRegistros = registrosAtuais.filter(r => r.id !== registroId)
+      console.log('Registro deletado:', { registroId, registrosRestantes: novosRegistros.length })
+      return novosRegistros
+    })
     toast.success(
       'Registro deletado',
       {
@@ -442,9 +543,13 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
   // Função para editar presença
   const editarPresenca = (registroId: string, presente: boolean) => {
-    setRegistros(registros.map(r => 
-      r.id === registroId ? { ...r, presente } : r
-    ))
+    setRegistros((registrosAtuais) => {
+      const novosRegistros = registrosAtuais.map(r => 
+        r.id === registroId ? { ...r, presente } : r
+      )
+      console.log('Presença editada:', { registroId, presente })
+      return novosRegistros
+    })
     toast.success(
       'Presença atualizada',
       {
@@ -478,6 +583,11 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         <div>
           <h1 className="text-3xl font-bold text-foreground">Lançamento de Chamada</h1>
           <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
+          
+          {/* Debug info */}
+          <div className="mt-2 text-xs text-muted-foreground">
+            Debug: {registros.length} registros salvos | {registros.filter(r => r.presente).length} presenças | {registros.filter(r => !r.presente).length} ausências
+          </div>
         </div>
         
         <div className="flex gap-2">
