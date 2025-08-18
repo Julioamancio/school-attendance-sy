@@ -94,19 +94,28 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   // Contar sessões de chamada únicas (contando por atividade + data)
   const contarSessoesChamada = () => {
     const sessoesUnicas = new Set()
+    
+    // Agrupar por atividade + data + tipo para contar sessões únicas
     chamadasDoUsuario.forEach((chamada: any) => {
-      if (chamada && chamada.atividadeId && chamada.data) {
-        sessoesUnicas.add(`${chamada.atividadeId}-${chamada.data}`)
+      if (chamada && chamada.atividadeId && chamada.data && chamada.tipo) {
+        // Criar chave única para sessão
+        const chaveUnica = `${chamada.atividadeId}-${chamada.data}-${chamada.tipo}`
+        sessoesUnicas.add(chaveUnica)
       }
     })
     
     // Debug para entender os dados
-    console.log('Dados de chamada para contagem:', {
-      totalChamadas: safeChamadas.length,
-      chamadasDoUsuario: chamadasDoUsuario.length,
+    console.log('📊 Contagem de chamadas:', {
+      totalRegistros: safeChamadas.length,
+      registrosDoUsuario: chamadasDoUsuario.length,
       sessoesUnicas: sessoesUnicas.size,
-      exemplosChamadas: chamadasDoUsuario.slice(0, 3),
-      estruturaChamada: chamadasDoUsuario.length > 0 ? chamadasDoUsuario[0] : 'nenhuma chamada'
+      exemploRegistros: chamadasDoUsuario.slice(0, 3).map(c => ({
+        atividade: c?.atividadeId,
+        data: c?.data,
+        tipo: c?.tipo,
+        presente: c?.presente
+      })),
+      todasAsSessoes: Array.from(sessoesUnicas).slice(0, 5)
     })
     
     return sessoesUnicas.size
@@ -127,14 +136,44 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
     })
     
     // Debug para entender os dados de presença
-    console.log('Dados de presença:', {
+    console.log('📈 Dados de presença:', {
       totalPresencas,
       totalRegistros,
-      taxaCalculada: totalRegistros > 0 ? Math.round((totalPresencas / totalRegistros) * 100) + '%' : '0%'
+      porcentagem: totalRegistros > 0 ? Math.round((totalPresencas / totalRegistros) * 100) : 0,
+      detalhes: {
+        presentes: chamadasDoUsuario.filter(c => c?.presente === true).length,
+        ausentes: chamadasDoUsuario.filter(c => c?.presente === false).length,
+        indefinidos: chamadasDoUsuario.filter(c => typeof c?.presente !== 'boolean').length
+      }
     })
     
     if (totalRegistros === 0) return '0%'
     return Math.round((totalPresencas / totalRegistros) * 100) + '%'
+  }
+
+  // Calcular pontos totais das atividades de participação
+  const calcularPontosTotais = () => {
+    let pontosTotal = 0
+    
+    chamadasDoUsuario.forEach((chamada: any) => {
+      if (chamada && chamada.presente) {
+        const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
+        if (atividade && atividade.tipo === 'Participação') {
+          const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
+          pontosTotal += pontosPorPresenca
+        }
+      }
+    })
+    
+    console.log('💯 Cálculo de pontos:', {
+      pontosTotal: Math.round(pontosTotal * 100) / 100,
+      registrosComPontos: chamadasDoUsuario.filter(c => {
+        const atividade = safeAtividades.find((a: any) => a.id === c?.atividadeId)
+        return c?.presente && atividade?.tipo === 'Participação'
+      }).length
+    })
+    
+    return Math.round(pontosTotal * 100) / 100
   }
 
   const stats = [
@@ -167,18 +206,25 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       show: true
     },
     {
-      title: 'Chamadas Lançadas',
+      title: 'Chamadas Realizadas',
       value: contarSessoesChamada(),
       icon: <CheckSquare className="h-6 w-6 text-green-600" />,
-      description: user.role === 'ADM' ? 'Total de sessões de chamada' : 'Suas sessões lançadas',
+      description: `${chamadasDoUsuario.length} registros de presença`,
       show: true
     },
     {
       title: 'Taxa de Presença',
       value: calcularTaxaPresenca(),
       icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
-      description: chamadasDoUsuario.length > 0 ? 'Média das suas chamadas' : 'Nenhuma chamada lançada',
+      description: chamadasDoUsuario.length > 0 ? 'Média geral' : 'Nenhuma chamada lançada',
       show: true
+    },
+    {
+      title: 'Pontos Gerados',
+      value: calcularPontosTotais(),
+      icon: <TrendUp className="h-6 w-6 text-purple-600" />,
+      description: 'Pontos de participação',
+      show: chamadasDoUsuario.length > 0
     }
   ]
 
