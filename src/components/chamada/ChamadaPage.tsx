@@ -922,230 +922,19 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {/* Header Section */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Lançamento de Chamada</h1>
           <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
-          
-          {/* Debug info */}
-          <div className="mt-2 p-3 bg-muted/30 rounded text-xs text-muted-foreground border">
-            <strong>Debug Info (CSA Chamada):</strong><br/>
-            • Total registros salvos: {registros.length}<br/>
-            • Presenças: {registros.filter(r => r.presente).length}<br/>
-            • Ausências: {registros.filter(r => !r.presente).length}<br/>
-            • Por tipo: Normal({registros.filter(r => r.tipo === 'normal').length}) | 
-              Lote({registros.filter(r => r.tipo === 'lote').length}) | 
-              Aleatória({registros.filter(r => r.tipo === 'aleatoria').length})<br/>
-            • Resultados participação: {resultadosParticipacao.length}<br/>
-            {registros.length > 0 && (
-              <>
-                • Último registro: {registros[registros.length - 1]?.data} - 
-                Atividade: {atividades.find(a => a.id === registros[registros.length - 1]?.atividadeId)?.nome || 'N/A'} - 
-                Presente: {registros[registros.length - 1]?.presente ? '✅' : '❌'}<br/>
-                • IDs exemplo: {registros.slice(-2).map(r => r.id.substring(0, 20)).join(', ')}...
-              </>
-            )}
-            <br/>
-            <button 
-              onClick={() => {
-                console.log('=== DADOS COMPLETOS DEBUG ===')
-                console.log('Registros:', registros)
-                console.log('Resultados participação:', resultadosParticipacao)
-                console.log('Atividades:', atividades)
-                console.log('Alunos:', alunos)
-              }}
-              className="mt-1 px-2 py-1 bg-primary/20 rounded text-xs hover:bg-primary/30"
-            >
-              🐛 Log Completo no Console
-            </button>
-          </div>
         </div>
-        
-        <div className="flex gap-2">
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => {
-              console.log('🔄 Recarregando dados...')
-              
-              // Force reload all KV data
-              setTimeout(() => {
-                window.location.reload()
-              }, 100)
-            }}
-          >
-            🔄 Recarregar Dados
-          </Button>
-          
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={async () => {
-              console.log('🔍 VERIFICAÇÃO COMPLETA DA PERSISTÊNCIA...')
-              
-              try {
-                // 1. Verificar dados no KV
-                const chamadasKV = await spark.kv.get('chamadas')
-                const resultadosKV = await spark.kv.get('resultados_participacao')
-                const keys = await spark.kv.keys()
-                
-                console.log('📦 DADOS NO KV STORAGE:', {
-                  chamadasKV: {
-                    tipo: typeof chamadasKV,
-                    length: Array.isArray(chamadasKV) ? chamadasKV.length : 'N/A',
-                    primeiros3: Array.isArray(chamadasKV) ? chamadasKV.slice(0, 3) : 'N/A'
-                  },
-                  resultadosKV: {
-                    tipo: typeof resultadosKV,
-                    length: Array.isArray(resultadosKV) ? resultadosKV.length : 'N/A'
-                  },
-                  todasAsChaves: keys
-                })
-                
-                // 2. Verificar dados no estado React
-                console.log('📊 DADOS NO ESTADO REACT:', {
-                  registros: {
-                    length: registros.length,
-                    tipos: {
-                      normal: registros.filter(r => r.tipo === 'normal').length,
-                      lote: registros.filter(r => r.tipo === 'lote').length,
-                      aleatoria: registros.filter(r => r.tipo === 'aleatoria').length
-                    },
-                    presencas: registros.filter(r => r.presente).length,
-                    ausencias: registros.filter(r => !r.presente).length,
-                    ultimos3: registros.slice(-3).map(r => ({
-                      id: r.id.substring(0, 20),
-                      presente: r.presente,
-                      data: r.data,
-                      tipo: r.tipo
-                    }))
-                  },
-                  resultadosParticipacao: {
-                    length: resultadosParticipacao.length,
-                    exemplos: resultadosParticipacao.slice(0, 3)
-                  }
-                })
-                
-                // 3. Forçar sincronização se houver discrepância
-                if (Array.isArray(chamadasKV) && chamadasKV.length !== registros.length) {
-                  console.log('⚠️ DISCREPÂNCIA DETECTADA! Forçando sincronização...')
-                  
-                  setRegistros(chamadasKV)
-                  
-                  toast.success(
-                    `🔄 Dados sincronizados! ${chamadasKV.length} registros carregados`,
-                    {
-                      icon: <CheckCircle className="h-4 w-4" />
-                    }
-                  )
-                } else {
-                  toast.success(
-                    '✅ Dados estão sincronizados corretamente',
-                    {
-                      icon: <CheckCircle className="h-4 w-4" />
-                    }
-                  )
-                }
-                
-                // 4. Teste de escrita simples
-                const testeId = `teste-${Date.now()}`
-                await spark.kv.set(`teste_escrita_${testeId}`, { teste: true, timestamp: Date.now() })
-                const testeLeitura = await spark.kv.get(`teste_escrita_${testeId}`)
-                await spark.kv.delete(`teste_escrita_${testeId}`)
-                
-                console.log('🧪 TESTE DE ESCRITA/LEITURA:', {
-                  escreveu: true,
-                  leu: testeLeitura !== undefined,
-                  deletou: true,
-                  funcionando: testeLeitura !== undefined
-                })
-                
-              } catch (error) {
-                console.error('❌ ERRO NA VERIFICAÇÃO:', error)
-                toast.error(
-                  `Erro na verificação: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
-                  {
-                    icon: <XCircle className="h-4 w-4" />
-                  }
-                )
-              }
-            }}
-          >
-            🔍 Verificar Completo
-          </Button>
-          
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={async () => {
-              console.log('💾 FORÇANDO SALVAMENTO MANUAL COMPLETO...')
-              
-              try {
-                const sucesso1 = await forceSave('chamadas', registros)
-                const sucesso2 = await forceSave('resultados_participacao', resultadosParticipacao)
-                
-                if (sucesso1 && sucesso2) {
-                  toast.success(
-                    `✅ Salvamento forçado realizado! ${registros.length} registros, ${resultadosParticipacao.length} resultados`,
-                    {
-                      icon: <CheckCircle className="h-4 w-4" />
-                    }
-                  )
-                  console.log('✅ SALVAMENTO MANUAL COMPLETO CONFIRMADO')
-                } else {
-                  throw new Error('Falha em um dos salvamentos')
-                }
-              } catch (error) {
-                console.error('❌ ERRO NO SALVAMENTO MANUAL:', error)
-                toast.error(
-                  `Erro no salvamento: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
-                  {
-                    icon: <XCircle className="h-4 w-4" />
-                  }
-                )
-              }
-            }}
-          >
-            💾 Forçar Salvamento
-          </Button>
-          
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={async () => {
-              console.log('🗑️ LIMPANDO TODOS OS DADOS...')
-              
-              if (confirm('⚠️ ATENÇÃO: Isso vai deletar TODOS os registros de chamada. Confirma?')) {
-                try {
-                  setRegistros([])
-                  setResultadosParticipacao([])
-                  
-                  await spark.kv.set('chamadas', [])
-                  await spark.kv.set('resultados_participacao', [])
-                  
-                  toast.success(
-                    '🗑️ Todos os dados foram limpos',
-                    {
-                      icon: <CheckCircle className="h-4 w-4" />
-                    }
-                  )
-                  
-                  console.log('🗑️ LIMPEZA COMPLETA REALIZADA')
-                } catch (error) {
-                  console.error('❌ ERRO NA LIMPEZA:', error)
-                  toast.error(
-                    'Erro ao limpar dados',
-                    {
-                      icon: <XCircle className="h-4 w-4" />
-                    }
-                  )
-                }
-              }
-            }}
-          >
-            🗑️ Limpar Dados
-          </Button>
-          
+
+        {/* Action Buttons */}
+        <div className="flex flex-wrap gap-2 lg:gap-3">
+          {/* Batch Attendance Dialog */}
+        {/* Action Buttons */}
+        <div className="flex flex-wrap gap-2 lg:gap-3">
+          {/* Batch Attendance Dialog */}
           <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="flex items-center gap-2">
@@ -1312,6 +1101,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             </DialogContent>
           </Dialog>
 
+          {/* Random 80% Attendance Dialog */}
           <Dialog open={isChamadaAleatoriaOpen} onOpenChange={setIsChamadaAleatoriaOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="flex items-center gap-2">
@@ -1455,6 +1245,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             </DialogContent>
           </Dialog>
 
+          {/* View Attendance Records Dialog */}
           <Dialog open={isVisualizacaoOpen} onOpenChange={setIsVisualizacaoOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="flex items-center gap-2">
@@ -1556,6 +1347,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             </DialogContent>
           </Dialog>
 
+          {/* History Dialog */}
           <Dialog open={isHistoricoOpen} onOpenChange={setIsHistoricoOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="flex items-center gap-2">
@@ -1619,152 +1411,202 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         </div>
       </div>
 
-      <Tabs defaultValue="chamada-normal" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="chamada-normal">Chamada Normal</TabsTrigger>
-        </TabsList>
+      {/* Statistics Section */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Total Registros</p>
+                <p className="text-2xl font-bold">{registros.length}</p>
+              </div>
+              <CheckSquare className="h-8 w-8 text-muted-foreground" />
+            </div>
+          </CardContent>
+        </Card>
 
-        <TabsContent value="chamada-normal" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <CheckSquare className="h-5 w-5" />
-                Chamada Normal
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="atividade">Atividade</Label>
-                  <Select value={atividadeSelecionada} onValueChange={setAtividadeSelecionada}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione uma atividade" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {atividades
-                        .filter(atividade => 
-                          user.role === 'ADM' || 
-                          user.turmasVinculadas?.includes(atividade.turmaId)
-                        )
-                        .map(atividade => {
-                          const turma = turmas.find(t => t.id === atividade.turmaId)
-                          return (
-                            <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
-                              {atividade.nome} - {turma?.nome} (Etapa {atividade.etapa})
-                            </SelectItem>
-                          )
-                        })}
-                    </SelectContent>
-                  </Select>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Presenças</p>
+                <p className="text-2xl font-bold text-green-600">{registros.filter(r => r.presente).length}</p>
+              </div>
+              <CheckCircle className="h-8 w-8 text-green-500" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Ausências</p>
+                <p className="text-2xl font-bold text-red-600">{registros.filter(r => !r.presente).length}</p>
+              </div>
+              <XCircle className="h-8 w-8 text-red-500" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Resultados</p>
+                <p className="text-2xl font-bold text-blue-600">{resultadosParticipacao.length}</p>
+              </div>
+              <Calculator className="h-8 w-8 text-blue-500" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Main Form Section */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CheckSquare className="h-5 w-5" />
+            Lançar Chamada
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Form Fields */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="atividade">Atividade</Label>
+              <Select value={atividadeSelecionada} onValueChange={setAtividadeSelecionada}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione uma atividade" />
+                </SelectTrigger>
+                <SelectContent>
+                  {atividades
+                    .filter(atividade => 
+                      user.role === 'ADM' || 
+                      user.turmasVinculadas?.includes(atividade.turmaId)
+                    )
+                    .map(atividade => {
+                      const turma = turmas.find(t => t.id === atividade.turmaId)
+                      return (
+                        <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
+                          {atividade.nome} - {turma?.nome} (Etapa {atividade.etapa})
+                        </SelectItem>
+                      )
+                    })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="data-chamada">Data da Chamada</Label>
+              <Input 
+                id="data-chamada"
+                type="date" 
+                value={dataChamadaNormal}
+                onChange={(e) => setDataChamadaNormal(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Activity Info and Students List */}
+          {atividade && (
+            <div className="space-y-6">
+              {/* Activity Information */}
+              <div className="flex items-center gap-2 p-4 bg-muted/30 rounded-lg">
+                <Badge variant="outline">
+                  {turmaAtividade?.nome} - Etapa {atividade.etapa}
+                </Badge>
+                <Badge>
+                  {atividade.pontosMaximos} pontos
+                </Badge>
+                {verificarPontosCompletos(atividade.id, parseInt(atividade.etapa)) && (
+                  <Badge variant="default" className="bg-green-500">
+                    ✅ Pontos Completos
+                  </Badge>
+                )}
+              </div>
+
+              {/* Students Selection */}
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => {
+                      const novasPresencas: Record<string, boolean> = {}
+                      alunosAtividade.forEach(aluno => {
+                        novasPresencas[aluno.id] = true
+                      })
+                      setPresencas(novasPresencas)
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <CheckCircle className="h-3 w-3" />
+                    Selecionar Todos
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => {
+                      const novasPresencas: Record<string, boolean> = {}
+                      alunosAtividade.forEach(aluno => {
+                        novasPresencas[aluno.id] = false
+                      })
+                      setPresencas(novasPresencas)
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <XCircle className="h-3 w-3" />
+                    Desmarcar Todos
+                  </Button>
                 </div>
 
-                <div>
-                  <Label htmlFor="data-chamada">Data da Chamada</Label>
-                  <Input 
-                    id="data-chamada"
-                    type="date" 
-                    value={dataChamadaNormal}
-                    onChange={(e) => setDataChamadaNormal(e.target.value)}
-                  />
+                {/* Students Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto border rounded-lg p-4">
+                  {alunosAtividade.map(aluno => (
+                    <div key={aluno.id} className="flex items-center space-x-2 p-2 hover:bg-muted/50 rounded transition-colors">
+                      <Checkbox 
+                        id={aluno.id}
+                        checked={presencas[aluno.id] || false}
+                        onCheckedChange={(checked) => {
+                          setPresencas(prev => ({
+                            ...prev,
+                            [aluno.id]: checked as boolean
+                          }))
+                        }}
+                      />
+                      <Label htmlFor={aluno.id} className="flex-1 cursor-pointer">
+                        {aluno.nome}
+                      </Label>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {atividade && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline">
-                      {turmaAtividade?.nome} - Etapa {atividade.etapa}
-                    </Badge>
-                    <Badge>
-                      {atividade.pontosMaximos} pontos
-                    </Badge>
-                    {verificarPontosCompletos(atividade.id, parseInt(atividade.etapa)) && (
-                      <Badge variant="default" className="bg-green-500">
-                        ✅ Pontos Completos
-                      </Badge>
-                    )}
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex gap-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => {
-                          const novasPresencas: Record<string, boolean> = {}
-                          alunosAtividade.forEach(aluno => {
-                            novasPresencas[aluno.id] = true
-                          })
-                          setPresencas(novasPresencas)
-                        }}
-                        className="flex items-center gap-1"
-                      >
-                        <CheckCircle className="h-3 w-3" />
-                        Selecionar Todos
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => {
-                          const novasPresencas: Record<string, boolean> = {}
-                          alunosAtividade.forEach(aluno => {
-                            novasPresencas[aluno.id] = false
-                          })
-                          setPresencas(novasPresencas)
-                        }}
-                        className="flex items-center gap-1"
-                      >
-                        <XCircle className="h-3 w-3" />
-                        Desmarcar Todos
-                      </Button>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {alunosAtividade.map(aluno => (
-                        <div key={aluno.id} className="flex items-center space-x-2 p-2 border rounded">
-                          <Checkbox 
-                            id={aluno.id}
-                            checked={presencas[aluno.id] || false}
-                            onCheckedChange={(checked) => {
-                              setPresencas(prev => ({
-                                ...prev,
-                                [aluno.id]: checked as boolean
-                              }))
-                            }}
-                          />
-                          <Label htmlFor={aluno.id} className="flex-1">
-                            {aluno.nome}
-                          </Label>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex justify-between items-center">
-                    <div className="text-sm text-muted-foreground">
-                      {presencas && typeof presencas === 'object' 
-                        ? Object.values(presencas).filter(Boolean).length 
-                        : 0} de {alunosAtividade.length} alunos presentes
-                    </div>
-                    <Button 
-                      onClick={salvarChamadaNormal}
-                      disabled={salvando}
-                      className="flex items-center gap-2"
-                    >
-                      {salvando ? (
-                        <Clock className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Save className="h-4 w-4" />
-                      )}
-                      {salvando ? 'Salvando...' : 'Salvar Chamada'}
-                    </Button>
-                  </div>
+              {/* Footer with Summary and Save Button */}
+              <div className="flex flex-col md:flex-row justify-between items-center gap-4 p-4 bg-muted/30 rounded-lg">
+                <div className="text-sm text-muted-foreground">
+                  {presencas && typeof presencas === 'object' 
+                    ? Object.values(presencas).filter(Boolean).length 
+                    : 0} de {alunosAtividade.length} alunos presentes
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+                <Button 
+                  onClick={salvarChamadaNormal}
+                  disabled={salvando}
+                  className="flex items-center gap-2 min-w-[140px]"
+                >
+                  {salvando ? (
+                    <Clock className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  {salvando ? 'Salvando...' : 'Salvar Chamada'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
