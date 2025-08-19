@@ -1312,7 +1312,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     </div>
 
     {/* Statistics Section with Professional Cards and Status */}
-      <div className="space-y-4">
+    <div className="space-y-4">
         {/* Status Bar */}
         <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg border">
           <div className="flex items-center gap-3">
