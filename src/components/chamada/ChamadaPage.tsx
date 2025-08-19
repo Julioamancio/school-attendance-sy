@@ -1599,8 +1599,10 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           </Button>
         </div>
       </div>
+      </div>
 
       {/* Statistics Section with Professional Cards and Status */}
+      <div className="space-y-6">
         {/* Status Bar */}
         <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg border">
           <div className="flex items-center gap-3">
@@ -1681,6 +1683,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             </div>
           </CardContent>
         </Card>
+      </div>
       </div>
 
       {/* Main Form Section with Professional Styling */}
@@ -1860,6 +1863,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           )}
         </CardContent>
       </Card>
+      </div>
     </div>
   )
 }
