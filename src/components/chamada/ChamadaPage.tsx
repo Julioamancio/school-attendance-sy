@@ -1597,9 +1597,11 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
             )}
             Verificar Dados
           </Button>
+        </div>
       </div>
+    </div>
 
-      {/* Statistics Section with Professional Cards and Status */}
+    {/* Statistics Section with Professional Cards and Status */}
       <div className="space-y-4">
         {/* Status Bar */}
         <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg border">
