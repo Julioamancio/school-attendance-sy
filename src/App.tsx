@@ -8,7 +8,6 @@ import { ProfessoresPage } from './components/professores/ProfessoresPage'
 import { AlunosPage } from './components/alunos/AlunosPage'
 import { AtividadesPage } from './components/atividades/AtividadesPage'
 import { ChamadaPage } from './components/chamada/ChamadaPage'
-
 import { ResultadosPage } from './components/resultados/ResultadosPage'
 import { AnalyticsPage } from './components/analytics/AnalyticsPage'
 import { ConfiguracoesPage } from './components/configuracoes/ConfiguracoesPage'

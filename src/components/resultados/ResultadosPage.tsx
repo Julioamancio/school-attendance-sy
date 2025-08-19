@@ -1,433 +1,280 @@
-import { useState } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/progress'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ChartBar, TrendingUp, Users, Award, Calculator } from '@phosphor-icons/react'
+import { useState } from 'react'
+import { ChartBar, Student, ClipboardText } from '@phosphor-icons/react'
 import { User } from '../../App'
-import { ParticipacaoAutomatica } from './ParticipacaoAutomatica'
 
 interface ResultadosPageProps {
   user: User
 }
 
-interface ResultadoAluno {
-  alunoId: string
-  alunoNome: string
-  totalPontos: number
-  totalAtividades: number
-  taxaPresenca: number
-  atividades: {
-    atividadeId: string
-    atividadeNome: string
-    presente: boolean
-    pontos: number
-  }[]
+interface Aluno {
+  id: string
+  nome: string
+  email: string
+  turmaId: string
+  turmaNome: string
+  dataNascimento: string
+  responsavel: string
+  telefoneResponsavel: string
+}
+
+interface Turma {
+  id: string
+  nome: string
+  ano: string
+  periodo: 'Manhã' | 'Tarde' | 'Noite'
+  professorId?: string
+  professorNome?: string
+  totalAlunos: number
+}
+
+interface Atividade {
+  id: string
+  nome: string
+  descricao: string
+  turmaId: string
+  turmaNome: string
+  tipo: 'Comum' | 'Participação'
+  valorTotal: number
+  etapa: number
+  quantidadeAulas: number
+  diaSemana: string
+  dataInicial: string
+  dataFinal: string
+  professorId: string
+  professorNome: string
+  createdAt: string
+}
+
+interface Chamada {
+  id: string
+  atividadeId: string
+  turmaId: string
+  data: string
+  presencas: Record<string, boolean>
+  pontosAtribuidos: Record<string, number>
+  etapa: number
+  tipo: 'normal' | 'lote' | '80%'
+  createdAt: string
+  createdBy: string
 }
 
 export function ResultadosPage({ user }: ResultadosPageProps) {
-  const [atividades] = useKV('atividades', [])
-  const [alunos] = useKV('alunos', [])
-  const [turmas] = useKV('turmas', [])
-  const [registros] = useKV('chamadas', [])
+  const [turmas] = useKV<Turma[]>('turmas', [])
+  const [alunos] = useKV<Aluno[]>('alunos', [])
+  const [atividades] = useKV<Atividade[]>('atividades', [])
+  const [chamadas] = useKV<Chamada[]>('chamadas', [])
   
-  const [turmaSelecionada, setTurmaSelecionada] = useState('')
-  const [atividadeSelecionada, setAtividadeSelecionada] = useState('all')
+  const [turmaSelected, setTurmaSelected] = useState<string>('')
+  const [etapaSelected, setEtapaSelected] = useState<string>('')
 
-  const getTurmasDisponiveis = () => {
-    if (user.role === 'ADM') {
-      return turmas
-    }
-    return turmas.filter((turma: any) => 
-      user.turmasVinculadas?.includes(turma.id)
-    )
-  }
+  // Filtrar turmas baseado no papel do usuário
+  const turmasFiltered = user.role === 'PROFESSOR' 
+    ? turmas.filter(t => user.turmasVinculadas?.includes(t.id))
+    : turmas
 
-  const getAtividadesDaTurma = () => {
-    if (!turmaSelecionada) return []
+  // Calcular resultados por aluno
+  const getResultadosAlunos = () => {
+    if (!turmaSelected) return []
     
-    let atividadesFiltradas = atividades.filter((atividade: any) => 
-      atividade.turmaId === turmaSelecionada
-    )
+    const alunosTurma = alunos.filter(a => a.turmaId === turmaSelected)
+    const atividadesTurma = atividades.filter(a => a.turmaId === turmaSelected)
+    const chamadasTurma = chamadas.filter(c => c.turmaId === turmaSelected)
     
-    if (user.role === 'PROFESSOR') {
-      atividadesFiltradas = atividadesFiltradas.filter((atividade: any) => 
-        atividade.professorId === user.id
-      )
-    }
-    
-    return atividadesFiltradas
-  }
-
-  const calcularResultados = (): ResultadoAluno[] => {
-    if (!turmaSelecionada) return []
-    
-    const alunosDaTurma = alunos.filter((aluno: any) => aluno.turmaId === turmaSelecionada)
-    const atividadesDaTurma = getAtividadesDaTurma()
-    
-    return alunosDaTurma.map((aluno: any) => {
-      const atividadesAluno = atividadesDaTurma.map((atividade: any) => {
-        // Buscar todos os registros do aluno para esta atividade
-        const registrosAluno = registros.filter((r: any) => 
-          r.alunoId === aluno.id && r.atividadeId === atividade.id
-        )
-        
-        let presente = false
-        let pontos = 0
-        
-        if (atividade.tipo === 'Participação') {
-          // Para atividades de participação, calcular baseado na presença proporcional
-          const presencasAluno = registrosAluno.filter(r => r.presente).length
-          const totalAulas = atividade.quantidadeAulas || registrosAluno.length
-          
-          if (totalAulas > 0) {
-            const porcentagemPresenca = presencasAluno / totalAulas
-            pontos = Math.round((atividade.pontosMaximos * porcentagemPresenca) * 100) / 100
-            presente = presencasAluno > 0 // Se teve pelo menos uma presença
+    return alunosTurma.map(aluno => {
+      let totalPontos = 0
+      let totalPresencas = 0
+      let totalChamadas = 0
+      
+      chamadasTurma.forEach(chamada => {
+        if (etapaSelected === '' || chamada.etapa.toString() === etapaSelected) {
+          if (chamada.presencas[aluno.id] !== undefined) {
+            totalChamadas++
+            if (chamada.presencas[aluno.id]) {
+              totalPresencas++
+            }
+            totalPontos += chamada.pontosAtribuidos[aluno.id] || 0
           }
-        } else if (atividade.tipo === 'Comum') {
-          // Para atividades comuns, verificar se tem pelo menos um registro presente
-          presente = registrosAluno.some(r => r.presente)
-          if (presente) {
-            pontos = atividade.pontosMaximos
-          }
-        }
-        
-        return {
-          atividadeId: atividade.id,
-          atividadeNome: atividade.nome,
-          presente,
-          pontos
         }
       })
       
-      const totalPontos = atividadesAluno.reduce((sum, ativ) => sum + ativ.pontos, 0)
-      const totalAtividades = atividadesAluno.length
-      const presencas = atividadesAluno.filter(ativ => ativ.presente).length
-      const taxaPresenca = totalAtividades > 0 ? (presencas / totalAtividades) * 100 : 0
+      const percentualPresenca = totalChamadas > 0 ? (totalPresencas / totalChamadas) * 100 : 0
       
       return {
-        alunoId: aluno.id,
-        alunoNome: aluno.nome,
-        totalPontos,
-        totalAtividades,
-        taxaPresenca,
-        atividades: atividadesAluno
+        ...aluno,
+        totalPontos: Math.round(totalPontos * 100) / 100,
+        totalPresencas,
+        totalChamadas,
+        percentualPresenca: Math.round(percentualPresenca * 100) / 100
       }
     })
   }
 
-  const getEstatisticasGerais = () => {
-    const resultados = calcularResultados()
-    
-    if (resultados.length === 0) {
-      return {
-        mediaPresenca: 0,
-        mediaPontos: 0,
-        totalAlunos: 0,
-        melhorAluno: null,
-        piorAluno: null
-      }
-    }
-    
-    const mediaPresenca = resultados.reduce((sum, r) => sum + r.taxaPresenca, 0) / resultados.length
-    const mediaPontos = resultados.reduce((sum, r) => sum + r.totalPontos, 0) / resultados.length
-    
-    const resultadosOrdenados = [...resultados].sort((a, b) => b.totalPontos - a.totalPontos)
-    
-    return {
-      mediaPresenca: Math.round(mediaPresenca),
-      mediaPontos: Math.round(mediaPontos * 100) / 100,
-      totalAlunos: resultados.length,
-      melhorAluno: resultadosOrdenados[0],
-      piorAluno: resultadosOrdenados[resultadosOrdenados.length - 1]
-    }
-  }
-
-  const getResultadoPorAtividade = () => {
-    if (!atividadeSelecionada || atividadeSelecionada === 'all') return null
-    
-    const atividade = atividades.find((a: any) => a.id === atividadeSelecionada)
-    if (!atividade) return null
-    
-    const alunosDaTurma = alunos.filter((aluno: any) => aluno.turmaId === atividade.turmaId)
-    const registrosDaAtividade = registros.filter((r: any) => r.atividadeId === atividadeSelecionada)
-    
-    const resultados = alunosDaTurma.map((aluno: any) => {
-      const registro = registrosDaAtividade.find((r: any) => r.alunoId === aluno.id)
-      const presente = registro?.presente || false
-      
-      let pontos = 0
-      if (presente && atividade.tipo === 'Participação') {
-        // Para atividades de participação, calcular baseado na presença proporcional
-        const registrosAluno = registrosDaAtividade.filter((r: any) => r.alunoId === aluno.id)
-        const presencasAluno = registrosAluno.filter(r => r.presente).length
-        const porcentagemPresenca = atividade.quantidadeAulas > 0 
-          ? presencasAluno / atividade.quantidadeAulas 
-          : 0
-        pontos = Math.min(
-          Math.round((atividade.pontosMaximos * porcentagemPresenca) * 100) / 100,
-          atividade.pontosMaximos
-        )
-      } else if (presente && atividade.tipo === 'Comum') {
-        // Para atividades comuns, usar pontos máximos (será ajustado manualmente)
-        pontos = atividade.pontosMaximos
-      }
-      
-      return {
-        alunoNome: aluno.nome,
-        presente,
-        pontos
-      }
-    })
-    
-    const presentes = resultados.filter(r => r.presente).length
-    const ausentes = resultados.length - presentes
-    const taxaPresenca = resultados.length > 0 ? (presentes / resultados.length) * 100 : 0
-    
-    return {
-      atividade,
-      resultados,
-      presentes,
-      ausentes,
-      taxaPresenca
-    }
-  }
-
-  const turmasDisponiveis = getTurmasDisponiveis()
-  const atividadesDaTurma = getAtividadesDaTurma()
-  const resultados = calcularResultados()
-  const estatisticas = getEstatisticasGerais()
-  const resultadoAtividade = getResultadoPorAtividade()
+  const resultados = getResultadosAlunos()
+  const turmaSelectedObj = turmas.find(t => t.id === turmaSelected)
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Resultados e Relatórios</h1>
-        <p className="text-muted-foreground">Acompanhe o desempenho de presença dos alunos</p>
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <ChartBar className="w-8 h-8 text-primary" />
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Resultados e Relatórios</h1>
+          <p className="text-muted-foreground">Visualize o desempenho dos alunos</p>
+        </div>
       </div>
 
-      <Tabs defaultValue="geral" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="geral" className="flex items-center gap-2">
-            <ChartBar className="h-4 w-4" />
-            Resultados Gerais
-          </TabsTrigger>
-          <TabsTrigger value="participacao" className="flex items-center gap-2">
-            <Calculator className="h-4 w-4" />
-            Participação Automática
-          </TabsTrigger>
-        </TabsList>
+      {/* Filtros */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Filtros</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Turma</label>
+              <Select value={turmaSelected} onValueChange={setTurmaSelected}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione uma turma" />
+                </SelectTrigger>
+                <SelectContent>
+                  {turmasFiltered.map((turma) => (
+                    <SelectItem key={turma.id} value={turma.id}>
+                      {turma.nome} - {turma.ano} ({turma.periodo})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-        <TabsContent value="geral" className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Selecionar Turma</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Select value={turmaSelecionada} onValueChange={setTurmaSelecionada}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione uma turma" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {turmasDisponiveis.map((turma: any) => (
-                      <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
-                        {turma.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Analisar Atividade Específica</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Select value={atividadeSelecionada} onValueChange={setAtividadeSelecionada}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione uma atividade" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todas as atividades</SelectItem>
-                    {atividadesDaTurma.map((atividade: any) => (
-                      <SelectItem key={atividade.id} value={atividade.id || `atividade-${atividade.nome}`}>
-                        {atividade.nome} - {atividade.tipo}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </CardContent>
-            </Card>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Etapa</label>
+              <Select value={etapaSelected} onValueChange={setEtapaSelected}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Todas as etapas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Todas as Etapas</SelectItem>
+                  <SelectItem value="1">1ª Etapa</SelectItem>
+                  <SelectItem value="2">2ª Etapa</SelectItem>
+                  <SelectItem value="3">3ª Etapa</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
+        </CardContent>
+      </Card>
 
-          {turmaSelecionada && (
-            <>
-              {/* Estatísticas Gerais */}
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Users className="h-4 w-4" />
-                      Total de Alunos
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">{estatisticas.totalAlunos}</div>
-                  </CardContent>
-                </Card>
+      {/* Resultados */}
+      {turmaSelected ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Student className="w-5 h-5" />
+              Desempenho dos Alunos - {turmaSelectedObj?.nome}
+              {etapaSelected && <Badge>Etapa {etapaSelected}</Badge>}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {resultados.length > 0 ? (
+              <div className="space-y-4">
+                {/* Resumo */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                  <div className="bg-blue-50 p-4 rounded-lg">
+                    <p className="text-2xl font-bold text-blue-600">{resultados.length}</p>
+                    <p className="text-sm text-blue-600">Total de Alunos</p>
+                  </div>
+                  <div className="bg-green-50 p-4 rounded-lg">
+                    <p className="text-2xl font-bold text-green-600">
+                      {Math.round((resultados.reduce((acc, r) => acc + r.percentualPresenca, 0) / resultados.length) * 100) / 100}%
+                    </p>
+                    <p className="text-sm text-green-600">Presença Média</p>
+                  </div>
+                  <div className="bg-purple-50 p-4 rounded-lg">
+                    <p className="text-2xl font-bold text-purple-600">
+                      {Math.round((resultados.reduce((acc, r) => acc + r.totalPontos, 0) / resultados.length) * 100) / 100}
+                    </p>
+                    <p className="text-sm text-purple-600">Pontos Médios</p>
+                  </div>
+                  <div className="bg-orange-50 p-4 rounded-lg">
+                    <p className="text-2xl font-bold text-orange-600">
+                      {resultados.filter(r => r.percentualPresenca >= 75).length}
+                    </p>
+                    <p className="text-sm text-orange-600">Com +75% Presença</p>
+                  </div>
+                </div>
 
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <TrendingUp className="h-4 w-4" />
-                      Média de Presença
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">{estatisticas.mediaPresenca}%</div>
-                    <Progress value={estatisticas.mediaPresenca} className="mt-2" />
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Award className="h-4 w-4" />
-                      Média de Pontos
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">{estatisticas.mediaPontos}</div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <ChartBar className="h-4 w-4" />
-                      Atividades
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">{atividadesDaTurma.length}</div>
-                  </CardContent>
-                </Card>
+                {/* Lista de Alunos */}
+                <div className="space-y-3">
+                  {resultados
+                    .sort((a, b) => b.percentualPresenca - a.percentualPresenca)
+                    .map((resultado, index) => (
+                    <div
+                      key={resultado.id}
+                      className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium">
+                          {index + 1}
+                        </div>
+                        <div>
+                          <p className="font-medium">{resultado.nome}</p>
+                          <p className="text-sm text-muted-foreground">{resultado.email}</p>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-6">
+                        <div className="text-center">
+                          <p className="text-sm font-medium">{resultado.totalPresencas}/{resultado.totalChamadas}</p>
+                          <p className="text-xs text-muted-foreground">Presenças</p>
+                        </div>
+                        
+                        <div className="text-center">
+                          <Badge 
+                            variant={
+                              resultado.percentualPresenca >= 75 ? 'default' :
+                              resultado.percentualPresenca >= 50 ? 'secondary' : 'destructive'
+                            }
+                          >
+                            {resultado.percentualPresenca}%
+                          </Badge>
+                          <p className="text-xs text-muted-foreground mt-1">Frequência</p>
+                        </div>
+                        
+                        <div className="text-center">
+                          <p className="text-sm font-medium">{resultado.totalPontos}</p>
+                          <p className="text-xs text-muted-foreground">Pontos</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-
-              {/* Resultado por Atividade Específica */}
-              {resultadoAtividade && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <ChartBar className="h-5 w-5" />
-                      Resultado: {resultadoAtividade.atividade.nome}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid gap-4 md:grid-cols-3 mb-6">
-                      <div className="text-center p-4 bg-green-50 rounded-lg">
-                        <div className="text-2xl font-bold text-green-600">
-                          {resultadoAtividade.presentes}
-                        </div>
-                        <div className="text-sm text-green-700">Presentes</div>
-                      </div>
-                      <div className="text-center p-4 bg-red-50 rounded-lg">
-                        <div className="text-2xl font-bold text-red-600">
-                          {resultadoAtividade.ausentes}
-                        </div>
-                        <div className="text-sm text-red-700">Ausentes</div>
-                      </div>
-                      <div className="text-center p-4 bg-blue-50 rounded-lg">
-                        <div className="text-2xl font-bold text-blue-600">
-                          {Math.round(resultadoAtividade.taxaPresenca)}%
-                        </div>
-                        <div className="text-sm text-blue-700">Taxa de Presença</div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <h4 className="font-medium">Detalhes por Aluno:</h4>
-                      {resultadoAtividade.resultados.map((resultado, index) => (
-                        <div key={index} className="flex items-center justify-between p-2 rounded bg-muted">
-                          <span className="font-medium">{resultado.alunoNome}</span>
-                          <div className="flex items-center gap-2">
-                            {resultado.pontos > 0 && (
-                              <Badge variant="outline">{resultado.pontos} pts</Badge>
-                            )}
-                            <Badge variant={resultado.presente ? 'default' : 'secondary'}>
-                              {resultado.presente ? 'Presente' : 'Ausente'}
-                            </Badge>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* Ranking Geral de Alunos */}
-              {atividadeSelecionada === 'all' && resultados.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Award className="h-5 w-5" />
-                      Ranking de Desempenho
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      {resultados
-                        .sort((a, b) => b.totalPontos - a.totalPontos)
-                        .map((resultado, index) => (
-                          <div key={resultado.alunoId} className="flex items-center justify-between p-3 rounded-lg bg-muted">
-                            <div className="flex items-center gap-3">
-                              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground text-sm font-bold">
-                                {index + 1}
-                              </div>
-                              <div>
-                                <p className="font-medium">{resultado.alunoNome}</p>
-                                <p className="text-sm text-muted-foreground">
-                                  {resultado.totalAtividades} atividade(s)
-                                </p>
-                              </div>
-                            </div>
-                            
-                            <div className="text-right">
-                              <div className="font-bold">{resultado.totalPontos} pontos</div>
-                              <div className="text-sm text-muted-foreground">
-                                {Math.round(resultado.taxaPresenca)}% presença
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </>
-          )}
-
-          {!turmaSelecionada && (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-8">
-                <ChartBar className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground text-center">
-                  Selecione uma turma para visualizar os resultados
+            ) : (
+              <div className="text-center py-8">
+                <Student className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                <h3 className="text-lg font-medium mb-2">Nenhum resultado encontrado</h3>
+                <p className="text-muted-foreground">
+                  Esta turma não possui dados de chamadas ainda
                 </p>
-              </CardContent>
-            </Card>
-          )}
-        </TabsContent>
-
-        <TabsContent value="participacao">
-          <ParticipacaoAutomatica user={user} />
-        </TabsContent>
-      </Tabs>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="text-center py-8">
+            <ClipboardText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-medium mb-2">Selecione uma turma</h3>
+            <p className="text-muted-foreground">
+              Escolha uma turma para visualizar os resultados dos alunos
+            </p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

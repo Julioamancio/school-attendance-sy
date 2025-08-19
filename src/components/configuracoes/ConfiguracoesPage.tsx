@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
-import { Gear, Image, Palette, Info, Save, Upload } from '@phosphor-icons/react'
+import { Gear, Image, Info, Save } from '@phosphor-icons/react'
 import { User } from '../../App'
 import CONFIG from '@/config/constants'
 
@@ -29,8 +29,6 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
   const [tempTelefone, setTempTelefone] = useState('')
   const [tempEndereco, setTempEndereco] = useState('')
   const [salvando, setSalvando] = useState(false)
-  const [uploadingLogo, setUploadingLogo] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Sincronizar valores temporários com os valores persistidos
   useEffect(() => {
@@ -52,175 +50,119 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
 
   const handleSalvar = async () => {
     setSalvando(true)
-    
     try {
-      // Usar as funções de set diretamente
-      setLogoUrl(tempLogoUrl)
-      setNomeInstituicao(tempNome)
-      setDescricaoInstituicao(tempDescricao)
-      setEmailContato(tempEmail)
-      setTelefoneContato(tempTelefone)
-      setEnderecoInstituicao(tempEndereco)
+      await Promise.all([
+        setLogoUrl(tempLogoUrl),
+        setNomeInstituicao(tempNome),
+        setDescricaoInstituicao(tempDescricao),
+        setEmailContato(tempEmail),
+        setTelefoneContato(tempTelefone),
+        setEnderecoInstituicao(tempEndereco)
+      ])
       
       toast.success('Configurações salvas com sucesso!')
     } catch (error) {
-      toast.error('Erro ao salvar configurações')
       console.error('Erro ao salvar configurações:', error)
+      toast.error('Erro ao salvar configurações')
     } finally {
       setSalvando(false)
     }
   }
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-
-    // Verificar se é uma imagem
-    if (!file.type.startsWith('image/')) {
-      toast.error('Por favor, selecione um arquivo de imagem')
-      return
-    }
-
-    // Verificar tamanho do arquivo (máximo 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('O arquivo deve ter no máximo 5MB')
-      return
-    }
-
-    setUploadingLogo(true)
-
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string
-      setTempLogoUrl(dataUrl)
-      toast.success('Logo carregada com sucesso!')
-      setUploadingLogo(false)
-    }
-    reader.onerror = () => {
-      toast.error('Erro ao carregar a imagem')
-      setUploadingLogo(false)
-    }
-    reader.readAsDataURL(file)
-
-    // Limpar o input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
+  const hasChanges = () => {
+    return (
+      tempLogoUrl !== logoUrl ||
+      tempNome !== nomeInstituicao ||
+      tempDescricao !== descricaoInstituicao ||
+      tempEmail !== emailContato ||
+      tempTelefone !== telefoneContato ||
+      tempEndereco !== enderecoInstituicao
+    )
   }
-
-  const hasLogo = tempLogoUrl && tempLogoUrl.trim() !== ''
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <Gear className="w-8 h-8 text-primary" />
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Configurações</h1>
-          <p className="text-muted-foreground">Personalize o sistema da sua instituição</p>
+          <h1 className="text-2xl font-bold text-foreground">Configurações</h1>
+          <p className="text-muted-foreground">Personalize as configurações do sistema</p>
         </div>
-        
-        <Button onClick={handleSalvar} disabled={salvando}>
-          <Save className="mr-2 h-4 w-4" />
-          {salvando ? 'Salvando...' : 'Salvar Alterações'}
-        </Button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Configurações Visuais */}
+      <div className="grid gap-6">
+        {/* Logo e Branding */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Image className="h-5 w-5" />
-              Identidade Visual
+              <Image className="w-5 h-5" />
+              Logo e Identidade Visual
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-6">
-            <div>
-              <Label htmlFor="logo-url">URL da Logo</Label>
-              <Input
-                id="logo-url"
-                value={tempLogoUrl}
-                onChange={(e) => setTempLogoUrl(e.target.value)}
-                placeholder="https://exemplo.com/logo.png"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                Insira a URL de uma imagem para usar como logo da instituição
-              </p>
-            </div>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="logoUrl">URL do Logo</Label>
+                  <Input
+                    id="logoUrl"
+                    value={tempLogoUrl}
+                    onChange={(e) => setTempLogoUrl(e.target.value)}
+                    placeholder="https://exemplo.com/logo.png"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Insira a URL de uma imagem para usar como logo
+                  </p>
+                </div>
 
-            <div className="text-center">
-              <p className="text-sm font-medium mb-3">ou</p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingLogo}
-                className="w-full"
-              >
-                {uploadingLogo ? (
-                  <>
-                    <div className="animate-spin h-4 w-4 border-2 border-primary border-t-transparent rounded-full mr-2"></div>
-                    Carregando...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="mr-2 h-4 w-4" />
-                    Carregar Logo do Computador
-                  </>
-                )}
-              </Button>
-              <p className="text-xs text-muted-foreground mt-2">
-                Formatos aceitos: PNG, JPG, GIF. Máximo 5MB.
-              </p>
-            </div>
-
-            {hasLogo && (
-              <div className="flex items-center gap-4">
-                <div>
-                  <p className="text-sm font-medium mb-2">Prévia atual:</p>
-                  <img 
-                    src={tempLogoUrl} 
-                    alt="Prévia da logo" 
-                    className="h-20 w-20 object-contain rounded-lg border bg-muted"
-                    onError={(e) => {
-                      e.currentTarget.src = 'https://via.placeholder.com/80x80/4F46E5/FFFFFF?text=ERRO'
-                    }}
+                <div className="space-y-2">
+                  <Label htmlFor="nomeInstituicao">Nome da Instituição</Label>
+                  <Input
+                    id="nomeInstituicao"
+                    value={tempNome}
+                    onChange={(e) => setTempNome(e.target.value)}
+                    placeholder="Nome da Escola"
                   />
                 </div>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={() => setTempLogoUrl('')}
-                >
-                  Remover Logo
-                </Button>
+
+                <div className="space-y-2">
+                  <Label htmlFor="descricaoInstituicao">Nome do Sistema</Label>
+                  <Input
+                    id="descricaoInstituicao"
+                    value={tempDescricao}
+                    onChange={(e) => setTempDescricao(e.target.value)}
+                    placeholder="CSA Chamada"
+                  />
+                </div>
               </div>
-            )}
 
-            <div>
-              <Label htmlFor="nome-instituicao">Nome da Instituição</Label>
-              <Input
-                id="nome-instituicao"
-                value={tempNome}
-                onChange={(e) => setTempNome(e.target.value)}
-                placeholder="Ex: Colégio Santo Antônio"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="descricao-instituicao">Descrição</Label>
-              <Input
-                id="descricao-instituicao"
-                value={tempDescricao}
-                onChange={(e) => setTempDescricao(e.target.value)}
-                placeholder="Ex: CSA Chamada"
-              />
+              {/* Preview do Logo */}
+              <div className="space-y-2">
+                <Label>Preview do Logo</Label>
+                <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-6 flex items-center justify-center">
+                  {tempLogoUrl && tempLogoUrl.trim() !== '' ? (
+                    <img
+                      src={tempLogoUrl}
+                      alt="Preview do Logo"
+                      className="max-h-24 max-w-full object-contain"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                        e.currentTarget.nextElementSibling?.classList.remove('hidden')
+                      }}
+                    />
+                  ) : (
+                    <div className="text-center text-muted-foreground">
+                      <Image className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                      <p className="text-sm">Nenhuma imagem</p>
+                    </div>
+                  )}
+                  <div className="hidden text-center text-muted-foreground">
+                    <Image className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">Erro ao carregar imagem</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -229,126 +171,82 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Info className="h-5 w-5" />
-              Informações da Instituição
+              <Info className="w-5 h-5" />
+              Informações de Contato
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="email-contato">Email de Contato</Label>
-              <Input
-                id="email-contato"
-                type="email"
-                value={tempEmail}
-                onChange={(e) => setTempEmail(e.target.value)}
-                placeholder="contato@escola.edu.br"
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="emailContato">Email de Contato</Label>
+                <Input
+                  id="emailContato"
+                  type="email"
+                  value={tempEmail}
+                  onChange={(e) => setTempEmail(e.target.value)}
+                  placeholder="contato@escola.com"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="telefoneContato">Telefone de Contato</Label>
+                <Input
+                  id="telefoneContato"
+                  value={tempTelefone}
+                  onChange={(e) => setTempTelefone(e.target.value)}
+                  placeholder="(11) 99999-9999"
+                />
+              </div>
             </div>
 
-            <div>
-              <Label htmlFor="telefone-contato">Telefone de Contato</Label>
-              <Input
-                id="telefone-contato"
-                value={tempTelefone}
-                onChange={(e) => setTempTelefone(e.target.value)}
-                placeholder="(11) 99999-9999"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="endereco-instituicao">Endereço Completo</Label>
+            <div className="space-y-2">
+              <Label htmlFor="enderecoInstituicao">Endereço da Instituição</Label>
               <Textarea
-                id="endereco-instituicao"
+                id="enderecoInstituicao"
                 value={tempEndereco}
                 onChange={(e) => setTempEndereco(e.target.value)}
-                placeholder="Rua, número, bairro, cidade, CEP"
+                placeholder="Rua da Escola, 123 - Bairro - Cidade/Estado - CEP"
                 rows={3}
               />
             </div>
           </CardContent>
         </Card>
-      </div>
 
-      {/* Informações do Sistema */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Gear className="h-5 w-5" />
-            Informações do Sistema
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm font-medium">Versão do Sistema</p>
-              <p className="text-lg font-bold">1.0.0</p>
-            </div>
-            
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm font-medium">Usuário Atual</p>
-              <p className="text-lg font-bold">{user.name}</p>
-              <p className="text-sm text-muted-foreground">{user.role}</p>
-            </div>
-            
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm font-medium">Última Atualização</p>
-              <p className="text-lg font-bold">Hoje</p>
-            </div>
-            
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm font-medium">Status</p>
-              <p className="text-lg font-bold text-green-600">Online</p>
-            </div>
-          </div>
-          
-          <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-            <h4 className="font-medium text-blue-900 mb-2">💡 Dicas de Uso:</h4>
-            <ul className="text-sm text-blue-800 space-y-1">
-              <li>• A logo será exibida no cabeçalho da sidebar e na tela de login</li>
-              <li>• Use imagens em formato PNG ou JPG com fundo transparente para melhor resultado</li>
-              <li>• Recomendamos logos quadradas com resolução de pelo menos 80x80 pixels</li>
-              <li>• As alterações são aplicadas imediatamente após salvar</li>
-            </ul>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Prévia das Alterações */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Palette className="h-5 w-5" />
-            Prévia do Cabeçalho
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="p-6 bg-card border rounded-lg">
-            <div className="flex items-center gap-4">
-              {hasLogo && (
-                <img 
-                  src={tempLogoUrl} 
-                  alt="Logo" 
-                  className="h-16 w-16 object-contain rounded-lg flex-shrink-0"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none'
-                  }}
-                />
-              )}
-              <div className="flex-1 min-w-0">
-                <h1 className="text-lg font-semibold text-primary truncate leading-tight">
-                  {tempNome || 'Nome da Instituição'}
-                </h1>
-                <p className="text-sm text-muted-foreground truncate leading-tight">
-                  {tempDescricao || 'Descrição do Sistema'}
-                </p>
+        {/* Informações do Sistema */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Informações do Sistema</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+              <div>
+                <p className="font-medium text-muted-foreground">Versão</p>
+                <p>{CONFIG.VERSION}</p>
+              </div>
+              <div>
+                <p className="font-medium text-muted-foreground">Nome do App</p>
+                <p>{CONFIG.APP_NAME}</p>
+              </div>
+              <div>
+                <p className="font-medium text-muted-foreground">Última Atualização</p>
+                <p>{new Date().toLocaleDateString('pt-BR')}</p>
               </div>
             </div>
-          </div>
-          <p className="text-sm text-muted-foreground mt-2">
-            Assim aparecerá no cabeçalho da sidebar e na tela de login
-          </p>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+
+        {/* Botão Salvar */}
+        <div className="flex justify-end">
+          <Button
+            onClick={handleSalvar}
+            disabled={salvando || !hasChanges()}
+            className="min-w-32"
+          >
+            <Save className="w-4 h-4 mr-2" />
+            {salvando ? 'Salvando...' : 'Salvar Configurações'}
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }

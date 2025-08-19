@@ -7,11 +7,9 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Student, FileSpreadsheet, Users, X, CheckCircle, XCircle } from '@phosphor-icons/react'
+import { Plus, Pencil, Trash2, Student } from '@phosphor-icons/react'
 import { User } from '../../App'
-import { ImportExcelDialog } from './ImportExcelDialog'
 
 interface AlunosPageProps {
   user: User
@@ -28,15 +26,23 @@ interface Aluno {
   telefoneResponsavel: string
 }
 
+interface Turma {
+  id: string
+  nome: string
+  ano: string
+  periodo: 'Manhã' | 'Tarde' | 'Noite'
+  professorId?: string
+  professorNome?: string
+  totalAlunos: number
+}
+
 export function AlunosPage({ user }: AlunosPageProps) {
   const [alunos, setAlunos] = useKV<Aluno[]>('alunos', [])
-  const [turmas] = useKV('turmas', [])
+  const [turmas] = useKV<Turma[]>('turmas', [])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
-  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
   const [editingAluno, setEditingAluno] = useState<Aluno | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [turmaSelecionada, setTurmaSelecionada] = useState('all')
-  const [alunosSelecionados, setAlunosSelecionados] = useState<string[]>([])
 
   const [formData, setFormData] = useState({
     nome: '',
@@ -55,69 +61,67 @@ export function AlunosPage({ user }: AlunosPageProps) {
     )
   }
 
-  const resetForm = () => {
-    setFormData({
-      nome: '',
-      email: '',
-      turmaId: '',
-      dataNascimento: '',
-      responsavel: '',
-      telefoneResponsavel: ''
-    })
-    setEditingAluno(null)
-  }
+  // Filtrar alunos
+  const alunosFiltered = alunos.filter(aluno => {
+    const matchesSearch = aluno.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         aluno.email.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesTurma = turmaSelecionada === 'all' || aluno.turmaId === turmaSelecionada
+    return matchesSearch && matchesTurma
+  })
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
-    if (!formData.turmaId) {
-      toast.error(
-        'Por favor, selecione uma turma',
-        {
-          icon: <XCircle className="h-4 w-4" />
-        }
-      )
+
+    if (!formData.nome || !formData.email || !formData.turmaId) {
+      toast.error('Preencha todos os campos obrigatórios')
       return
     }
-    
-    const turmaSelecionada = turmas.find((t: any) => t.id === formData.turmaId)
-    
-    if (editingAluno) {
-      setAlunos((currentAlunos) =>
-        currentAlunos.map((aluno) =>
-          aluno.id === editingAluno.id
-            ? {
-                ...aluno,
-                ...formData,
-                turmaNome: turmaSelecionada?.nome || ''
-              }
-            : aluno
-        )
-      )
-      toast.success(
-        'Aluno atualizado com sucesso!',
-        {
-          icon: <CheckCircle className="h-4 w-4" />
-        }
-      )
-    } else {
-      const novoAluno: Aluno = {
-        id: Date.now().toString(),
-        ...formData,
-        turmaNome: turmaSelecionada?.nome || ''
-      }
+
+    try {
+      const turma = turmas.find(t => t.id === formData.turmaId)
       
-      setAlunos((currentAlunos) => [...currentAlunos, novoAluno])
-      toast.success(
-        'Aluno criado com sucesso!',
-        {
-          icon: <CheckCircle className="h-4 w-4" />
+      if (editingAluno) {
+        // Editar aluno existente
+        await setAlunos(current => 
+          current.map(aluno => 
+            aluno.id === editingAluno.id 
+              ? {
+                  ...aluno,
+                  nome: formData.nome,
+                  email: formData.email,
+                  turmaId: formData.turmaId,
+                  turmaNome: turma?.nome || '',
+                  dataNascimento: formData.dataNascimento,
+                  responsavel: formData.responsavel,
+                  telefoneResponsavel: formData.telefoneResponsavel
+                }
+              : aluno
+          )
+        )
+        toast.success('Aluno atualizado com sucesso!')
+      } else {
+        // Criar novo aluno
+        const novoAluno: Aluno = {
+          id: `aluno_${Date.now()}`,
+          nome: formData.nome,
+          email: formData.email,
+          turmaId: formData.turmaId,
+          turmaNome: turma?.nome || '',
+          dataNascimento: formData.dataNascimento,
+          responsavel: formData.responsavel,
+          telefoneResponsavel: formData.telefoneResponsavel
         }
-      )
+
+        await setAlunos(current => [...current, novoAluno])
+        toast.success('Aluno criado com sucesso!')
+      }
+
+      resetForm()
+      setIsDialogOpen(false)
+    } catch (error) {
+      console.error('Erro ao salvar aluno:', error)
+      toast.error('Erro ao salvar aluno')
     }
-    
-    setIsDialogOpen(false)
-    resetForm()
   }
 
   const handleEdit = (aluno: Aluno) => {
@@ -133,210 +137,147 @@ export function AlunosPage({ user }: AlunosPageProps) {
     setIsDialogOpen(true)
   }
 
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este aluno?')) {
-      setAlunos((currentAlunos) => currentAlunos.filter((aluno) => aluno.id !== id))
-      toast.success(
-        'Aluno excluído com sucesso!',
-        {
-          icon: <Trash2 className="h-4 w-4" />
-        }
-      )
+  const handleDelete = async (alunoId: string) => {
+    try {
+      await setAlunos(current => current.filter(a => a.id !== alunoId))
+      toast.success('Aluno excluído com sucesso!')
+    } catch (error) {
+      console.error('Erro ao excluir aluno:', error)
+      toast.error('Erro ao excluir aluno')
     }
   }
 
-  const handleImportFromExcel = (nomes: string[], turmaId: string) => {
-    const turmaSelecionada = turmas.find((t: any) => t.id === turmaId)
-    
-    const novosAlunos: Aluno[] = nomes.map(nome => ({
-      id: Date.now().toString() + Math.random(),
-      nome: nome.trim(),
+  const resetForm = () => {
+    setFormData({
+      nome: '',
       email: '',
-      turmaId: turmaId,
-      turmaNome: turmaSelecionada?.nome || '',
+      turmaId: '',
       dataNascimento: '',
       responsavel: '',
       telefoneResponsavel: ''
-    }))
-    
-    setAlunos((currentAlunos) => [...currentAlunos, ...novosAlunos])
-    toast.success(
-      `${novosAlunos.length} aluno(s) importado(s) com sucesso para a turma ${turmaSelecionada?.nome}!`,
-      {
-        icon: <FileSpreadsheet className="h-4 w-4" />
-      }
-    )
+    })
+    setEditingAluno(null)
   }
 
-  const handleSelecionarTodos = (checked: boolean) => {
-    if (checked) {
-      const idsAlunosVisiveis = getAlunosFiltrados().map(aluno => aluno.id)
-      setAlunosSelecionados(idsAlunosVisiveis)
-    } else {
-      setAlunosSelecionados([])
-    }
+  const handleDialogClose = () => {
+    setIsDialogOpen(false)
+    setTimeout(resetForm, 300)
   }
-
-  const handleSelecionarAluno = (alunoId: string, checked: boolean) => {
-    if (checked) {
-      setAlunosSelecionados(prev => [...prev, alunoId])
-    } else {
-      setAlunosSelecionados(prev => prev.filter(id => id !== alunoId))
-    }
-  }
-
-  const handleDeletarSelecionados = () => {
-    if (alunosSelecionados.length === 0) {
-      toast.error('Selecione pelo menos um aluno para excluir')
-      return
-    }
-
-    if (confirm(`Tem certeza que deseja excluir ${alunosSelecionados.length} aluno(s) selecionado(s)?`)) {
-      setAlunos((currentAlunos) => 
-        currentAlunos.filter((aluno) => !alunosSelecionados.includes(aluno.id))
-      )
-      setAlunosSelecionados([])
-      toast.success(`${alunosSelecionados.length} aluno(s) excluído(s) com sucesso!`)
-    }
-  }
-
-  const getAlunosFiltrados = () => {
-    let alunosFiltrados = alunos
-
-    // Filtrar por turma selecionada
-    if (turmaSelecionada && turmaSelecionada !== 'all') {
-      alunosFiltrados = alunosFiltrados.filter((aluno) => aluno.turmaId === turmaSelecionada)
-    }
-
-    // Filtrar por termo de busca
-    if (searchTerm) {
-      alunosFiltrados = alunosFiltrados.filter((aluno) =>
-        aluno.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        aluno.email.toLowerCase().includes(searchTerm.toLowerCase())
-      )
-    }
-
-    return alunosFiltrados
-  }
-
-  const filteredAlunos = getAlunosFiltrados()
-  const turmaAtual = turmas.find((t: any) => t.id === turmaSelecionada)
-  const todosAlunosSelecionados = filteredAlunos.length > 0 && filteredAlunos.every(aluno => alunosSelecionados.includes(aluno.id))
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Alunos</h1>
-          <p className="text-muted-foreground">Gerencie os alunos matriculados</p>
+        <div className="flex items-center gap-3">
+          <Student className="w-8 h-8 text-primary" />
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Gerenciar Alunos</h1>
+            <p className="text-muted-foreground">Cadastre e organize os alunos da escola</p>
+          </div>
         </div>
-        
-        <div className="flex gap-2">
-          <Button 
-            variant="outline"
-            onClick={() => setIsImportDialogOpen(true)}
-          >
-            <FileSpreadsheet className="mr-2 h-4 w-4" />
-            Importar Excel
-          </Button>
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={() => resetForm()}>
+              <Plus className="w-4 h-4 mr-2" />
+              Novo Aluno
+            </Button>
+          </DialogTrigger>
           
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button onClick={resetForm}>
-                <Plus className="mr-2 h-4 w-4" />
-                Novo Aluno
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>
-                  {editingAluno ? 'Editar Aluno' : 'Novo Aluno'}
-                </DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <Label htmlFor="nome">Nome Completo</Label>
-                  <Input
-                    id="nome"
-                    value={formData.nome}
-                    onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
-                    placeholder="Ex: João Silva Santos"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="Ex: joao@email.com"
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="turma">Turma</Label>
-                  <Select value={formData.turmaId} onValueChange={(value) => setFormData({ ...formData, turmaId: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione uma turma" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {turmas.map((turma: any) => (
-                        <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
-                          {turma.nome}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                <div>
-                  <Label htmlFor="dataNascimento">Data de Nascimento</Label>
-                  <Input
-                    id="dataNascimento"
-                    type="date"
-                    value={formData.dataNascimento}
-                    onChange={(e) => setFormData({ ...formData, dataNascimento: e.target.value })}
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="responsavel">Responsável</Label>
-                  <Input
-                    id="responsavel"
-                    value={formData.responsavel}
-                    onChange={(e) => setFormData({ ...formData, responsavel: e.target.value })}
-                    placeholder="Ex: Maria Silva Santos"
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="telefoneResponsavel">Telefone do Responsável</Label>
-                  <Input
-                    id="telefoneResponsavel"
-                    value={formData.telefoneResponsavel}
-                    onChange={(e) => setFormData({ ...formData, telefoneResponsavel: e.target.value })}
-                    placeholder="Ex: (11) 99999-9999"
-                  />
-                </div>
-                
-                <div className="flex justify-end gap-2 pt-4">
-                  <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
-                    Cancelar
-                  </Button>
-                  <Button type="submit">
-                    {editingAluno ? 'Atualizar' : 'Criar'}
-                  </Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>
+                {editingAluno ? 'Editar Aluno' : 'Novo Aluno'}
+              </DialogTitle>
+            </DialogHeader>
+            
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="nome">Nome Completo</Label>
+                <Input
+                  id="nome"
+                  value={formData.nome}
+                  onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+                  placeholder="Nome do aluno"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  placeholder="email@exemplo.com"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="turma">Turma</Label>
+                <Select value={formData.turmaId} onValueChange={(value) => 
+                  setFormData({ ...formData, turmaId: value })
+                }>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione uma turma" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {turmas.map((turma) => (
+                      <SelectItem key={turma.id} value={turma.id}>
+                        {turma.nome} - {turma.ano} ({turma.periodo})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="dataNascimento">Data de Nascimento</Label>
+                <Input
+                  id="dataNascimento"
+                  type="date"
+                  value={formData.dataNascimento}
+                  onChange={(e) => setFormData({ ...formData, dataNascimento: e.target.value })}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="responsavel">Responsável</Label>
+                <Input
+                  id="responsavel"
+                  value={formData.responsavel}
+                  onChange={(e) => setFormData({ ...formData, responsavel: e.target.value })}
+                  placeholder="Nome do responsável"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="telefone">Telefone do Responsável</Label>
+                <Input
+                  id="telefone"
+                  value={formData.telefoneResponsavel}
+                  onChange={(e) => setFormData({ ...formData, telefoneResponsavel: e.target.value })}
+                  placeholder="(11) 99999-9999"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4">
+                <Button type="button" variant="outline" onClick={handleDialogClose}>
+                  Cancelar
+                </Button>
+                <Button type="submit">
+                  {editingAluno ? 'Atualizar' : 'Criar'} Aluno
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
-      <div className="flex items-center gap-4">
+      {/* Filtros */}
+      <div className="flex gap-4">
         <div className="flex-1">
           <Input
             placeholder="Buscar alunos..."
@@ -344,190 +285,135 @@ export function AlunosPage({ user }: AlunosPageProps) {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        
-        <div className="w-64">
-          <Select value={turmaSelecionada} onValueChange={setTurmaSelecionada}>
-            <SelectTrigger>
-              <SelectValue placeholder="Selecione uma turma" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todas as turmas</SelectItem>
-              {turmas.map((turma: any) => (
-                <SelectItem key={turma.id} value={turma.id || `turma-${turma.nome}`}>
-                  {turma.nome}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {turmaSelecionada && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setTurmaSelecionada('all')
-              setAlunosSelecionados([])
-            }}
-          >
-            <X className="h-4 w-4 mr-1" />
-            Limpar filtro
-          </Button>
-        )}
+        <Select value={turmaSelecionada} onValueChange={setTurmaSelecionada}>
+          <SelectTrigger className="w-64">
+            <SelectValue placeholder="Filtrar por turma" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas as Turmas</SelectItem>
+            {turmas.map((turma) => (
+              <SelectItem key={turma.id} value={turma.id}>
+                {turma.nome} - {turma.ano}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
-      {turmaSelecionada && turmaSelecionada !== 'all' && turmaAtual && (
+      {/* Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="h-5 w-5" />
-                Turma: {turmaAtual.nome}
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-primary/10 rounded-lg">
+                <Student className="w-5 h-5 text-primary" />
               </div>
-              <Badge variant="outline">
-                {filteredAlunos.length} aluno(s)
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-3 cursor-pointer">
-                <Checkbox
-                  checked={todosAlunosSelecionados}
-                  onCheckedChange={handleSelecionarTodos}
-                  className="h-4 w-4"
-                />
-                <span className="text-sm text-muted-foreground">
-                  Selecionar todos ({filteredAlunos.length} alunos)
-                </span>
-              </label>
-              
-              {alunosSelecionados.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">
-                    {alunosSelecionados.length} selecionado(s)
-                  </span>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={handleDeletarSelecionados}
-                  >
-                    <Trash2 className="h-4 w-4 mr-1" />
-                    Excluir selecionados
-                  </Button>
-                </div>
-              )}
+              <div>
+                <p className="text-2xl font-bold">{alunos.length}</p>
+                <p className="text-sm text-muted-foreground">Total de Alunos</p>
+              </div>
             </div>
           </CardContent>
         </Card>
-      )}
 
-      {turmaSelecionada && turmaSelecionada !== 'all' && filteredAlunos.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredAlunos.map((aluno) => (
-            <Card key={aluno.id} className={`transition-all ${alunosSelecionados.includes(aluno.id) ? 'ring-2 ring-primary' : ''}`}>
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    checked={alunosSelecionados.includes(aluno.id)}
-                    onCheckedChange={(checked) => handleSelecionarAluno(aluno.id, checked as boolean)}
-                    className="h-4 w-4"
-                  />
-                  <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center">
-                    <Student className="h-5 w-5 text-secondary-foreground" />
-                  </div>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-100 rounded-lg">
+                <Student className="w-5 h-5 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{alunosFiltered.length}</p>
+                <p className="text-sm text-muted-foreground">Alunos Filtrados</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-green-100 rounded-lg">
+                <Student className="w-5 h-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{turmas.length}</p>
+                <p className="text-sm text-muted-foreground">Turmas Disponíveis</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Alunos List */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Alunos Cadastrados</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {alunosFiltered.length > 0 ? (
+            <div className="space-y-4">
+              {alunosFiltered.map((aluno) => (
+                <div
+                  key={aluno.id}
+                  className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors"
+                >
                   <div className="flex-1">
-                    <CardTitle className="text-lg">{aluno.nome}</CardTitle>
-                    <Badge variant="outline" className="text-xs">
-                      {aluno.turmaNome}
-                    </Badge>
+                    <div className="flex items-center gap-3 mb-2">
+                      <h3 className="font-semibold">{aluno.nome}</h3>
+                      <Badge variant="outline">{aluno.turmaNome}</Badge>
+                    </div>
+                    
+                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                      <span>📧 {aluno.email}</span>
+                      {aluno.responsavel && (
+                        <span>👤 {aluno.responsavel}</span>
+                      )}
+                      {aluno.telefoneResponsavel && (
+                        <span>📞 {aluno.telefoneResponsavel}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleEdit(aluno)}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDelete(aluno.id)}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
                   </div>
                 </div>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2 mb-4">
-                  {aluno.email && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">Email:</span>
-                      <span className="text-sm">{aluno.email}</span>
-                    </div>
-                  )}
-                  {aluno.responsavel && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">Responsável:</span>
-                      <span className="text-sm">{aluno.responsavel}</span>
-                    </div>
-                  )}
-                  {aluno.telefoneResponsavel && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">Telefone:</span>
-                      <span className="text-sm">{aluno.telefoneResponsavel}</span>
-                    </div>
-                  )}
-                </div>
-                
-                <div className="flex gap-2 mt-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleEdit(aluno)}
-                    className="flex-1"
-                  >
-                    <Pencil className="h-4 w-4 mr-1" />
-                    Editar
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleDelete(aluno.id)}
-                    className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {(!turmaSelecionada || turmaSelecionada === 'all') && (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-8">
-            <Users className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground text-center">
-              Selecione uma turma para visualizar os alunos
-            </p>
-            <p className="text-sm text-muted-foreground mt-2">
-              Use o filtro acima para escolher uma turma específica
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {turmaSelecionada && turmaSelecionada !== 'all' && filteredAlunos.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-8">
-            <Student className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground text-center">
-              {searchTerm ? 'Nenhum aluno encontrado nesta turma' : 'Nenhum aluno cadastrado nesta turma'}
-            </p>
-            {!searchTerm && (
-              <p className="text-sm text-muted-foreground mt-2">
-                Clique em "Novo Aluno" ou "Importar Excel" para adicionar alunos a esta turma
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8">
+              <Student className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+              <h3 className="text-lg font-medium mb-2">Nenhum aluno encontrado</h3>
+              <p className="text-muted-foreground mb-4">
+                {searchTerm || turmaSelecionada !== 'all' 
+                  ? 'Tente ajustar seus filtros' 
+                  : 'Comece criando seu primeiro aluno'
+                }
               </p>
-            )}
-          </CardContent>
-        </Card>
-      )}
-      
-      <ImportExcelDialog
-        isOpen={isImportDialogOpen}
-        onClose={() => setIsImportDialogOpen(false)}
-        turmas={turmas}
-        alunos={alunos}
-        onImport={handleImportFromExcel}
-      />
+              {!searchTerm && turmaSelecionada === 'all' && (
+                <Button onClick={() => setIsDialogOpen(true)}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Criar Primeiro Aluno
+                </Button>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
