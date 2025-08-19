@@ -35,55 +35,22 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const [error, setError] = useState<string | null>(null)
   const { handleError } = useErrorHandler()
 
-  // Simulate data loading with error handling
+  // Force refresh data every time component mounts or data changes
   useEffect(() => {
     const loadDashboardData = async () => {
       try {
         setIsLoading(true)
         setError(null)
         
-        // Verificar e limpar dados inconsistentes
-        const chamadasBrutas = await spark.kv.get('chamadas')
-        console.log('📊 Verificando dados de chamada no KV:', {
-          tipo: typeof chamadasBrutas,
-          length: Array.isArray(chamadasBrutas) ? chamadasBrutas.length : 'N/A',
-          dados: chamadasBrutas
+        // Always get fresh data from KV
+        const chamadasFrescas = await spark.kv.get('chamadas')
+        console.log('📊 Dados frescos de chamada do KV:', {
+          tipo: typeof chamadasFrescas,
+          length: Array.isArray(chamadasFrescas) ? chamadasFrescas.length : 'N/A'
         })
         
-        // Se há dados de chamada inconsistentes ou de teste, limpar
-        if (Array.isArray(chamadasBrutas) && chamadasBrutas.length > 0) {
-          const chamadasValidas = chamadasBrutas.filter(c => 
-            c && 
-            typeof c === 'object' && 
-            c.id && 
-            c.atividadeId && 
-            c.alunoId && 
-            c.data && 
-            typeof c.presente === 'boolean' &&
-            c.tipo &&
-            typeof c.etapa === 'number'
-          )
-          
-          console.log('🔍 Validação de dados:', {
-            totalOriginal: chamadasBrutas.length,
-            totalValido: chamadasValidas.length,
-            removidos: chamadasBrutas.length - chamadasValidas.length
-          })
-          
-          // Se há dados inválidos, limpar o KV
-          if (chamadasValidas.length !== chamadasBrutas.length) {
-            console.log('🧹 Limpando dados inconsistentes...')
-            await spark.kv.set('chamadas', chamadasValidas)
-          }
-        }
-        
         // Simulate a brief loading time to show loading state
-        await new Promise(resolve => setTimeout(resolve, 300))
-        
-        // Check if critical data is missing
-        if (!Array.isArray(turmas) && turmas !== null) {
-          throw new Error('Dados de turmas corrompidos')
-        }
+        await new Promise(resolve => setTimeout(resolve, 200))
         
         setIsLoading(false)
       } catch (err) {
@@ -94,7 +61,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
     }
 
     loadDashboardData()
-  }, [turmas, handleError])
+  }, [chamadas, turmas, atividades, alunos, handleError]) // Listen to all data changes
 
   const retryLoadData = () => {
     setError(null)
@@ -117,54 +84,32 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
         user.turmasVinculadas?.includes(atividade.turmaId)
       )
 
-  // Filtrar registros de chamada por usuário 
-  const chamadasDoUsuario = user.role === 'ADM' 
-    ? safeChamadas 
-    : safeChamadas.filter((chamada: any) => {
-        // Para professores, verificar se a atividade pertence a uma turma vinculada
-        const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
-        return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
-      })
-
-  // Debug para entender os dados
-  useEffect(() => {
-    console.log('📊 DASHBOARD - DADOS RECEBIDOS:', {
-      chamadas: {
-        tipo: typeof chamadas,
-        length: Array.isArray(chamadas) ? chamadas.length : 'N/A',
-        exemplos: Array.isArray(chamadas) ? chamadas.slice(0, 3).map(c => ({
-          id: c.id?.substring(0, 20),
-          presente: c.presente,
-          data: c.data,
-          tipo: c.tipo,
-          atividade: c.atividadeId
-        })) : 'N/A'
-      },
-      atividades: {
-        length: Array.isArray(atividades) ? atividades.length : 'N/A'
-      },
-      usuario: {
-        role: user.role,
-        turmasVinculadas: user.turmasVinculadas
-      }
-    })
-  }, [chamadas, atividades, user])
-
   // Contar sessões de chamada únicas (contando por atividade + data)
   const contarSessoesChamada = () => {
+    // Sempre usar dados frescos do KV
+    const chamadasReais = Array.isArray(chamadas) ? chamadas : []
+    
     // Verificar se há dados reais
-    if (!Array.isArray(chamadas) || chamadas.length === 0) {
-      console.log('📊 Nenhuma chamada encontrada no KV:', { 
+    if (chamadasReais.length === 0) {
+      console.log('📊 Nenhuma chamada encontrada:', { 
         tipo: typeof chamadas, 
-        length: Array.isArray(chamadas) ? chamadas.length : 'N/A' 
+        length: chamadasReais.length 
       })
       return 0
     }
 
     const sessoesUnicas = new Set()
     
+    // Filtrar chamadas do usuário primeiro
+    const chamadasDoUsuarioFiltradas = user.role === 'ADM' 
+      ? chamadasReais 
+      : chamadasReais.filter((chamada: any) => {
+          const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
+          return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
+        })
+    
     // Agrupar por atividade + data + tipo para contar sessões únicas
-    chamadasDoUsuario.forEach((chamada: any) => {
+    chamadasDoUsuarioFiltradas.forEach((chamada: any) => {
       if (chamada && chamada.atividadeId && chamada.data && chamada.tipo) {
         // Criar chave única para sessão
         const chaveUnica = `${chamada.atividadeId}-${chamada.data}-${chamada.tipo}`
@@ -175,17 +120,11 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
     const resultado = sessoesUnicas.size
     
     // Debug para entender os dados
-    console.log('📊 CONTAGEM DE CHAMADAS:', {
-      totalRegistrosBrutos: safeChamadas.length,
-      registrosDoUsuario: chamadasDoUsuario.length,
+    console.log('📊 CONTAGEM DE CHAMADAS ATUALIZADA:', {
+      totalRegistrosBrutos: chamadasReais.length,
+      registrosDoUsuario: chamadasDoUsuarioFiltradas.length,
       sessoesUnicas: resultado,
-      dadosValidos: chamadasDoUsuario.filter(c => c?.atividadeId && c?.data && c?.tipo).length,
-      exemploRegistros: chamadasDoUsuario.slice(0, 3).map(c => ({
-        atividade: c?.atividadeId,
-        data: c?.data,
-        tipo: c?.tipo,
-        presente: c?.presente
-      })),
+      dadosValidos: chamadasDoUsuarioFiltradas.filter(c => c?.atividadeId && c?.data && c?.tipo).length,
       todasAsSessoes: Array.from(sessoesUnicas).slice(0, 5)
     })
     
@@ -194,12 +133,22 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
 
   // Calcular taxa de presença baseada nas chamadas do usuário
   const calcularTaxaPresenca = () => {
-    if (chamadasDoUsuario.length === 0) return '0%'
+    const chamadasReais = Array.isArray(chamadas) ? chamadas : []
+    
+    // Filtrar chamadas do usuário primeiro
+    const chamadasDoUsuarioFiltradas = user.role === 'ADM' 
+      ? chamadasReais 
+      : chamadasReais.filter((chamada: any) => {
+          const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
+          return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
+        })
+    
+    if (chamadasDoUsuarioFiltradas.length === 0) return '0%'
     
     let totalPresencas = 0
     let totalRegistros = 0
     
-    chamadasDoUsuario.forEach((chamada: any) => {
+    chamadasDoUsuarioFiltradas.forEach((chamada: any) => {
       if (chamada && typeof chamada.presente === 'boolean') {
         if (chamada.presente) totalPresencas++
         totalRegistros++
@@ -207,14 +156,14 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
     })
     
     // Debug para entender os dados de presença
-    console.log('📈 Dados de presença:', {
+    console.log('📈 Dados de presença atualizados:', {
       totalPresencas,
       totalRegistros,
       porcentagem: totalRegistros > 0 ? Math.round((totalPresencas / totalRegistros) * 100) : 0,
       detalhes: {
-        presentes: chamadasDoUsuario.filter(c => c?.presente === true).length,
-        ausentes: chamadasDoUsuario.filter(c => c?.presente === false).length,
-        indefinidos: chamadasDoUsuario.filter(c => typeof c?.presente !== 'boolean').length
+        presentes: chamadasDoUsuarioFiltradas.filter(c => c?.presente === true).length,
+        ausentes: chamadasDoUsuarioFiltradas.filter(c => c?.presente === false).length,
+        indefinidos: chamadasDoUsuarioFiltradas.filter(c => typeof c?.presente !== 'boolean').length
       }
     })
     
@@ -224,9 +173,19 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
 
   // Calcular pontos totais das atividades de participação
   const calcularPontosTotais = () => {
+    const chamadasReais = Array.isArray(chamadas) ? chamadas : []
+    
+    // Filtrar chamadas do usuário primeiro
+    const chamadasDoUsuarioFiltradas = user.role === 'ADM' 
+      ? chamadasReais 
+      : chamadasReais.filter((chamada: any) => {
+          const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
+          return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
+        })
+    
     let pontosTotal = 0
     
-    chamadasDoUsuario.forEach((chamada: any) => {
+    chamadasDoUsuarioFiltradas.forEach((chamada: any) => {
       if (chamada && chamada.presente) {
         const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
         if (atividade && atividade.tipo === 'Participação') {
@@ -236,9 +195,9 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       }
     })
     
-    console.log('💯 Cálculo de pontos:', {
+    console.log('💯 Cálculo de pontos atualizado:', {
       pontosTotal: Math.round(pontosTotal * 100) / 100,
-      registrosComPontos: chamadasDoUsuario.filter(c => {
+      registrosComPontos: chamadasDoUsuarioFiltradas.filter(c => {
         const atividade = safeAtividades.find((a: any) => a.id === c?.atividadeId)
         return c?.presente && atividade?.tipo === 'Participação'
       }).length

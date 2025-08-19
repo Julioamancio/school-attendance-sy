@@ -359,38 +359,38 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         removidos: registros.length - registrosFiltrados.length
       })
       
-      // PERSISTÊNCIA ROBUSTA: Usar Promise para garantir salvamento
-      const dadosSalvos = await new Promise<{ registrosFinais: ChamadaRegistro[], resultadosFinais: any[] }>((resolve) => {
-        setRegistros((registrosAtuais) => {
-          console.log('✅ Atualizando registros de chamada:', {
-            total: registrosFinais.length,
-            novosAdicionados: novosRegistros.length
-          })
-          
-          // Aguardar e resolver com os dados finais
-          setTimeout(() => {
-            resolve({ 
-              registrosFinais, 
-              resultadosFinais: resultadosParticipacao 
-            })
-          }, 100)
-          
-          return registrosFinais
-        })
+      // SALVAMENTO SIMPLES E DIRETO
+      console.log('💾 SALVANDO DADOS DE CHAMADA DIRETAMENTE...')
+      
+      // Primeiro, salvar via useKV hook
+      setRegistros(registrosFinais)
+      
+      // Aguardar propagação
+      await new Promise(resolve => setTimeout(resolve, 500))
+      
+      // Verificar se salvou corretamente
+      const verificacao = await spark.kv.get('chamadas')
+      const salvouCorretamente = Array.isArray(verificacao) && verificacao.length >= registrosFinais.length
+      
+      console.log('✅ VERIFICAÇÃO DE SALVAMENTO:', {
+        esperado: registrosFinais.length,
+        salvo: Array.isArray(verificacao) ? verificacao.length : 0,
+        sucesso: salvouCorretamente
       })
+      
+      // Se não salvou corretamente, forçar salvamento direto
+      if (!salvouCorretamente) {
+        console.log('🔄 FORÇANDO SALVAMENTO DIRETO...')
+        await spark.kv.set('chamadas', registrosFinais)
+        await new Promise(resolve => setTimeout(resolve, 300))
+      }
 
       // Calcular pontuação para atividades de participação
-      let resultadosAtualizados = dadosSalvos.resultadosFinais
       if (atividade.tipo === 'Participação') {
         console.log('📈 CALCULANDO PONTUAÇÃO DE PARTICIPAÇÃO...')
         
-        const novosResultados = [...resultadosAtualizados]
+        const novosResultados = [...resultadosParticipacao]
         const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
-        
-        console.log('Pontos por presença:', pontosPorPresenca, {
-          pontosMaximos: atividade.pontosMaximos,
-          quantidadeAulas: atividade.quantidadeAulas
-        })
         
         novosRegistros.forEach(registro => {
           if (registro.presente) {
@@ -418,39 +418,10 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           }
         })
         
-        console.log('📈 RESULTADOS DE PARTICIPAÇÃO ATUALIZADOS:', {
-          anterior: resultadosAtualizados.length,
-          novo: novosResultados.length,
-          pontosCalculados: novosResultados.map(r => ({
-            alunoId: r.alunoId,
-            pontos: r.pontos,
-            presencas: r.presencas
-          }))
-        })
-        
-        // Atualizar resultados e aguardar propagação
-        resultadosAtualizados = await new Promise<any[]>((resolve) => {
-          setResultadosParticipacao((resultadosAtuais) => {
-            setTimeout(() => resolve(novosResultados), 50)
-            return novosResultados
-          })
-        })
-      }
-
-      // SALVAMENTO FORÇADO com dados corretos
-      console.log('💾 FORÇANDO SALVAMENTO COM DADOS CORRETOS...')
-      const sucesso1 = await forceSave('chamadas', dadosSalvos.registrosFinais)
-      const sucesso2 = atividade.tipo === 'Participação' ? await forceSave('resultados_participacao', resultadosAtualizados) : true
-      
-      if (!sucesso1 || !sucesso2) {
-        console.warn('⚠️ Salvamento direto falhou, tentando novamente...')
-        
-        // Tentar novamente com delay maior
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        await forceSave('chamadas', dadosSalvos.registrosFinais)
-        if (atividade.tipo === 'Participação') {
-          await forceSave('resultados_participacao', resultadosAtualizados)
-        }
+        // Salvar resultados de participação
+        setResultadosParticipacao(novosResultados)
+        await new Promise(resolve => setTimeout(resolve, 300))
+        await spark.kv.set('resultados_participacao', novosResultados)
       }
       
       const totalPresencas = novosRegistros.filter(r => r.presente).length
@@ -1860,6 +1831,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 </div>
               </div>
             </div>
+          </div>
           )}
         </CardContent>
       </Card>
