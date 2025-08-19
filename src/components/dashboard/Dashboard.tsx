@@ -9,14 +9,9 @@ import {
   ClipboardText, 
   CheckSquare,
   TrendingUp,
-  TrendUp,
   ArrowRight
 } from '@phosphor-icons/react'
 import { User } from '../../App'
-import { useErrorHandler } from '../../hooks/useErrorHandler'
-import { DataStateWrapper } from '../common/LoadingStates'
-import { DataCleanup } from '../debug/DataCleanup'
-import { DebugInfo } from '../debug/DebugInfo'
 import { useEffect, useState } from 'react'
 
 interface DashboardProps {
@@ -24,377 +19,337 @@ interface DashboardProps {
   onPageChange?: (page: 'analytics') => void
 }
 
+interface Turma {
+  id: string
+  nome: string
+  ano: string
+  periodo: 'Manhã' | 'Tarde' | 'Noite'
+  professorId?: string
+  professorNome?: string
+  totalAlunos: number
+}
+
+interface Aluno {
+  id: string
+  nome: string
+  email: string
+  turmaId: string
+  turmaNome: string
+  dataNascimento: string
+  responsavel: string
+  telefoneResponsavel: string
+}
+
+interface Atividade {
+  id: string
+  nome: string
+  descricao: string
+  turmaId: string
+  turmaNome: string
+  tipo: 'Comum' | 'Participação'
+  valorTotal: number
+  etapa: number
+  quantidadeAulas: number
+  diaSemana: string
+  dataInicial: string
+  dataFinal: string
+  professorId: string
+  professorNome: string
+  createdAt: string
+}
+
+interface Chamada {
+  id: string
+  atividadeId: string
+  turmaId: string
+  data: string
+  presencas: Record<string, boolean>
+  pontosAtribuidos: Record<string, number>
+  etapa: number
+  tipo: 'normal' | 'lote' | '80%'
+  createdAt: string
+  createdBy: string
+}
+
 export function Dashboard({ user, onPageChange }: DashboardProps) {
-  const [turmas] = useKV('turmas', [])
+  const [turmas] = useKV<Turma[]>('turmas', [])
   const [professores] = useKV('professores', [])
-  const [alunos] = useKV('alunos', [])
-  const [atividades] = useKV('atividades', [])
-  const [chamadas] = useKV('chamadas', [])
+  const [alunos] = useKV<Aluno[]>('alunos', [])
+  const [atividades] = useKV<Atividade[]>('atividades', [])
+  const [chamadas] = useKV<Chamada[]>('chamadas', [])
   
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const { handleError } = useErrorHandler()
+  const [stats, setStats] = useState({
+    totalChamadas: 0,
+    taxaPresenca: '0%',
+    totalPresencas: 0,
+    totalAlunos: 0
+  })
 
-  // Force refresh data every time component mounts or data changes
+  // Recalcular estatísticas sempre que os dados mudarem
   useEffect(() => {
-    const loadDashboardData = async () => {
-      try {
-        setIsLoading(true)
-        setError(null)
-        
-        // Always get fresh data from KV
-        const chamadasFrescas = await spark.kv.get('chamadas')
-        console.log('📊 Dados frescos de chamada do KV:', {
-          tipo: typeof chamadasFrescas,
-          length: Array.isArray(chamadasFrescas) ? chamadasFrescas.length : 'N/A'
-        })
-        
-        // Simulate a brief loading time to show loading state
-        await new Promise(resolve => setTimeout(resolve, 200))
-        
-        setIsLoading(false)
-      } catch (err) {
-        const errorInfo = handleError(err, 'load-dashboard')
-        setError('Erro ao carregar dados do dashboard')
-        setIsLoading(false)
-      }
-    }
+    const calcularEstatisticas = () => {
+      // Filtrar dados baseado no perfil do usuário
+      const turmasUsuario = user.role === 'ADM' 
+        ? turmas 
+        : turmas.filter(t => user.turmasVinculadas?.includes(t.id))
 
-    loadDashboardData()
-  }, [chamadas, turmas, atividades, alunos, handleError]) // Listen to all data changes
+      const atividadesUsuario = user.role === 'ADM' 
+        ? atividades 
+        : atividades.filter(a => user.turmasVinculadas?.includes(a.turmaId))
 
-  const retryLoadData = () => {
-    setError(null)
-    setIsLoading(true)
-    // Force re-render to trigger useEffect
-    setTimeout(() => setIsLoading(false), 1000)
-  }
+      const chamadasUsuario = user.role === 'ADM' 
+        ? chamadas 
+        : chamadas.filter(c => {
+            const atividade = atividades.find(a => a.id === c.atividadeId)
+            return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
+          })
 
-  // Ensure arrays are never null/undefined
-  const safeTurmas = Array.isArray(turmas) ? turmas : []
-  const safeProfessores = Array.isArray(professores) ? professores : []
-  const safeAlunos = Array.isArray(alunos) ? alunos : []
-  const safeAtividades = Array.isArray(atividades) ? atividades : []
-  const safeChamadas = Array.isArray(chamadas) ? chamadas : []
-
-  // Filtrar atividades do usuário
-  const atividadesDoUsuario = user.role === 'ADM' 
-    ? safeAtividades 
-    : safeAtividades.filter((atividade: any) => 
-        user.turmasVinculadas?.includes(atividade.turmaId)
-      )
-
-  // Contar sessões de chamada únicas (contando por atividade + data)
-  const contarSessoesChamada = () => {
-    // Sempre usar dados frescos do KV
-    const chamadasReais = Array.isArray(chamadas) ? chamadas : []
-    
-    // Verificar se há dados reais
-    if (chamadasReais.length === 0) {
-      console.log('📊 Nenhuma chamada encontrada:', { 
-        tipo: typeof chamadas, 
-        length: chamadasReais.length 
-      })
-      return 0
-    }
-
-    const sessoesUnicas = new Set()
-    
-    // Filtrar chamadas do usuário primeiro
-    const chamadasDoUsuarioFiltradas = user.role === 'ADM' 
-      ? chamadasReais 
-      : chamadasReais.filter((chamada: any) => {
-          const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
-          return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
-        })
-    
-    // Agrupar por atividade + data + tipo para contar sessões únicas
-    chamadasDoUsuarioFiltradas.forEach((chamada: any) => {
-      if (chamada && chamada.atividadeId && chamada.data && chamada.tipo) {
-        // Criar chave única para sessão
-        const chaveUnica = `${chamada.atividadeId}-${chamada.data}-${chamada.tipo}`
-        sessoesUnicas.add(chaveUnica)
-      }
-    })
-    
-    const resultado = sessoesUnicas.size
-    
-    // Debug para entender os dados
-    console.log('📊 CONTAGEM DE CHAMADAS ATUALIZADA:', {
-      totalRegistrosBrutos: chamadasReais.length,
-      registrosDoUsuario: chamadasDoUsuarioFiltradas.length,
-      sessoesUnicas: resultado,
-      dadosValidos: chamadasDoUsuarioFiltradas.filter(c => c?.atividadeId && c?.data && c?.tipo).length,
-      todasAsSessoes: Array.from(sessoesUnicas).slice(0, 5)
-    })
-    
-    return resultado
-  }
-
-  // Calcular taxa de presença baseada nas chamadas do usuário
-  const calcularTaxaPresenca = () => {
-    const chamadasReais = Array.isArray(chamadas) ? chamadas : []
-    
-    // Filtrar chamadas do usuário primeiro
-    const chamadasDoUsuarioFiltradas = user.role === 'ADM' 
-      ? chamadasReais 
-      : chamadasReais.filter((chamada: any) => {
-          const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
-          return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
-        })
-    
-    if (chamadasDoUsuarioFiltradas.length === 0) return '0%'
-    
-    let totalPresencas = 0
-    let totalRegistros = 0
-    
-    chamadasDoUsuarioFiltradas.forEach((chamada: any) => {
-      if (chamada && typeof chamada.presente === 'boolean') {
-        if (chamada.presente) totalPresencas++
-        totalRegistros++
-      }
-    })
-    
-    // Debug para entender os dados de presença
-    console.log('📈 Dados de presença atualizados:', {
-      totalPresencas,
-      totalRegistros,
-      porcentagem: totalRegistros > 0 ? Math.round((totalPresencas / totalRegistros) * 100) : 0,
-      detalhes: {
-        presentes: chamadasDoUsuarioFiltradas.filter(c => c?.presente === true).length,
-        ausentes: chamadasDoUsuarioFiltradas.filter(c => c?.presente === false).length,
-        indefinidos: chamadasDoUsuarioFiltradas.filter(c => typeof c?.presente !== 'boolean').length
-      }
-    })
-    
-    if (totalRegistros === 0) return '0%'
-    return Math.round((totalPresencas / totalRegistros) * 100) + '%'
-  }
-
-  // Calcular pontos totais das atividades de participação
-  const calcularPontosTotais = () => {
-    const chamadasReais = Array.isArray(chamadas) ? chamadas : []
-    
-    // Filtrar chamadas do usuário primeiro
-    const chamadasDoUsuarioFiltradas = user.role === 'ADM' 
-      ? chamadasReais 
-      : chamadasReais.filter((chamada: any) => {
-          const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
-          return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
-        })
-    
-    let pontosTotal = 0
-    
-    chamadasDoUsuarioFiltradas.forEach((chamada: any) => {
-      if (chamada && chamada.presente) {
-        const atividade = safeAtividades.find((a: any) => a.id === chamada.atividadeId)
-        if (atividade && atividade.tipo === 'Participação') {
-          const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
-          pontosTotal += pontosPorPresenca
+      // Contar chamadas únicas (por atividade + data)
+      const chamadasUnicas = new Set()
+      chamadasUsuario.forEach(chamada => {
+        if (chamada?.atividadeId && chamada?.data) {
+          chamadasUnicas.add(`${chamada.atividadeId}-${chamada.data}`)
         }
-      }
-    })
-    
-    console.log('💯 Cálculo de pontos atualizado:', {
-      pontosTotal: Math.round(pontosTotal * 100) / 100,
-      registrosComPontos: chamadasDoUsuarioFiltradas.filter(c => {
-        const atividade = safeAtividades.find((a: any) => a.id === c?.atividadeId)
-        return c?.presente && atividade?.tipo === 'Participação'
-      }).length
-    })
-    
-    return Math.round(pontosTotal * 100) / 100
-  }
+      })
 
-  const stats = [
-    {
-      title: 'Total de Turmas',
-      value: safeTurmas.length,
-      icon: <Users className="h-6 w-6 text-primary" />,
-      description: 'Turmas cadastradas',
-      show: user.role === 'ADM'
-    },
-    {
-      title: 'Professores',
-      value: safeProfessores.length,
-      icon: <GraduationCap className="h-6 w-6 text-accent" />,
-      description: 'Professores ativos',
-      show: user.role === 'ADM'
-    },
-    {
-      title: 'Alunos',
-      value: safeAlunos.length,
-      icon: <Student className="h-6 w-6 text-secondary" />,
-      description: 'Alunos matriculados',
-      show: true
-    },
-    {
-      title: 'Atividades',
-      value: atividadesDoUsuario.length,
-      icon: <ClipboardText className="h-6 w-6 text-muted-foreground" />,
-      description: user.role === 'ADM' ? 'Total de atividades' : 'Suas atividades',
-      show: true
-    },
-    {
-      title: 'Chamadas Realizadas',
-      value: contarSessoesChamada(),
-      icon: <CheckSquare className="h-6 w-6 text-green-600" />,
-      description: `${chamadasDoUsuario.length} registros de presença`,
-      show: true
-    },
-    {
-      title: 'Taxa de Presença',
-      value: calcularTaxaPresenca(),
-      icon: <TrendingUp className="h-6 w-6 text-blue-600" />,
-      description: chamadasDoUsuario.length > 0 ? 'Média geral' : 'Nenhuma chamada lançada',
-      show: true
-    },
-    {
-      title: 'Pontos Gerados',
-      value: calcularPontosTotais(),
-      icon: <TrendUp className="h-6 w-6 text-purple-600" />,
-      description: 'Pontos de participação',
-      show: chamadasDoUsuario.length > 0
+      // Calcular presenças
+      let totalPresencas = 0
+      let totalPossivel = 0
+
+      chamadasUsuario.forEach(chamada => {
+        if (chamada?.presencas) {
+          Object.values(chamada.presencas).forEach(presente => {
+            if (presente) totalPresencas++
+            totalPossivel++
+          })
+        }
+      })
+
+      const taxaPresenca = totalPossivel > 0 
+        ? `${Math.round((totalPresencas / totalPossivel) * 100)}%` 
+        : '0%'
+
+      // Contar alunos únicos do usuário
+      const alunosUsuario = user.role === 'ADM' 
+        ? alunos 
+        : alunos.filter(a => user.turmasVinculadas?.includes(a.turmaId))
+
+      setStats({
+        totalChamadas: chamadasUnicas.size,
+        taxaPresenca,
+        totalPresencas,
+        totalAlunos: alunosUsuario.length
+      })
     }
-  ]
 
-  const visibleStats = stats.filter(stat => stat.show)
+    calcularEstatisticas()
+  }, [turmas, alunos, atividades, chamadas, user])
+
+  // Filtrar dados baseado no perfil do usuário
+  const turmasDisponiveis = user.role === 'ADM' 
+    ? turmas 
+    : turmas.filter(t => user.turmasVinculadas?.includes(t.id))
+
+  const atividadesDisponiveis = user.role === 'ADM' 
+    ? atividades 
+    : atividades.filter(a => user.turmasVinculadas?.includes(a.turmaId))
+
+  const alunosDisponiveis = user.role === 'ADM' 
+    ? alunos 
+    : alunos.filter(a => user.turmasVinculadas?.includes(a.turmaId))
+
+  // Atividades recentes (últimas 5)
+  const atividadesRecentes = atividadesDisponiveis
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 5)
 
   return (
-    <DataStateWrapper
-      loading={isLoading}
-      error={error}
-      empty={false}
-      onRetry={retryLoadData}
-      loadingType="skeleton"
-    >
-      <div className="space-y-6">
-        {/* Data Cleanup Component - only for ADM users */}
-        {user.role === 'ADM' && (
-          <div className="grid gap-4 md:grid-cols-2">
-            <DataCleanup />
-            <DebugInfo />
-          </div>
-        )}
-        
-      {/* Header (sem logo e sem título “CSA Chamada”) */}
+    <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">
-          Bem-vindo, {user.name}!{' '}
-          <Badge className="align-middle" variant={user.role === 'ADM' ? 'default' : 'secondary'}>
-            {user.role}
-          </Badge>
-        </h1>
+        <h1 className="text-3xl font-bold text-foreground">Dashboard</h1>
+        <p className="text-muted-foreground">
+          Bem-vindo, {user.name}! Aqui está um resumo do sistema.
+        </p>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {visibleStats.map((stat, index) => (
-          <Card key={index}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">
-                {stat.title}
-              </CardTitle>
-              {stat.icon}
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stat.value}</div>
-              <p className="text-xs text-muted-foreground">
-                {stat.description}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Conteúdo específico de Professor */}
-      {user.role === 'PROFESSOR' && user.turmasVinculadas && user.turmasVinculadas.length > 0 && (
+      {/* Cards de Estatísticas */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardHeader>
-            <CardTitle>Suas Turmas</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total de Turmas</CardTitle>
+            <GraduationCap className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="grid gap-2 md:grid-cols-2">
-              {user.turmasVinculadas.map((turmaId, index) => {
-                const turma = safeTurmas.find((t: any) => t.id === turmaId)
-                const alunosDaTurma = safeAlunos.filter((a: any) => a.turmaId === turmaId)
-                return (
-                  <div key={index} className="p-3 rounded-lg bg-muted">
-                    <p className="font-medium">{turma?.nome || `Turma ${turmaId}`}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {alunosDaTurma.length} alunos
-                    </p>
-                  </div>
-                )
-              })}
-            </div>
+            <div className="text-2xl font-bold">{turmasDisponiveis.length}</div>
+            <p className="text-xs text-muted-foreground">
+              {user.role === 'ADM' ? 'Todas as turmas' : 'Turmas vinculadas'}
+            </p>
           </CardContent>
         </Card>
-      )}
 
-      {/* Analytics Preview Section */}
-      {chamadasDoUsuario.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total de Alunos</CardTitle>
+            <Student className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.totalAlunos}</div>
+            <p className="text-xs text-muted-foreground">
+              Alunos cadastrados
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Chamadas Realizadas</CardTitle>
+            <CheckSquare className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.totalChamadas}</div>
+            <p className="text-xs text-muted-foreground">
+              Sessões de chamada
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Taxa de Presença</CardTitle>
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.taxaPresenca}</div>
+            <p className="text-xs text-muted-foreground">
+              Presença geral
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Turmas */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2">
-                <TrendUp className="h-5 w-5" />
-                Análise de Frequência
+                <GraduationCap className="w-5 h-5" />
+                Suas Turmas
               </CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">
-                Visualize relatórios detalhados de presença
-              </p>
             </div>
-            {onPageChange && (
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => onPageChange('analytics')}
-                className="flex items-center gap-2"
-              >
-                Ver Relatórios
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            )}
+            <Button variant="outline" size="sm">
+              <ArrowRight className="w-4 h-4" />
+            </Button>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="p-4 rounded-lg bg-green-50 border border-green-200">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-green-800">Taxa Geral</p>
-                    <p className="text-2xl font-bold text-green-900">{calcularTaxaPresenca()}</p>
-                  </div>
-                  <TrendingUp className="h-8 w-8 text-green-600" />
-                </div>
+            {turmasDisponiveis.length === 0 ? (
+              <div className="text-center py-6 text-muted-foreground">
+                <GraduationCap className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                <p>Nenhuma turma encontrada</p>
               </div>
-              
-              <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-blue-800">Chamadas</p>
-                    <p className="text-2xl font-bold text-blue-900">{contarSessoesChamada()}</p>
+            ) : (
+              <div className="space-y-3">
+                {turmasDisponiveis.slice(0, 5).map(turma => (
+                  <div key={turma.id} className="flex items-center justify-between p-3 border rounded-lg">
+                    <div>
+                      <p className="font-medium">{turma.nome}</p>
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <span>{turma.ano}</span>
+                        <Badge variant="outline">{turma.periodo}</Badge>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-medium">
+                        {alunos.filter(a => a.turmaId === turma.id).length} alunos
+                      </p>
+                    </div>
                   </div>
-                  <CheckSquare className="h-8 w-8 text-blue-600" />
-                </div>
+                ))}
+                {turmasDisponiveis.length > 5 && (
+                  <p className="text-sm text-muted-foreground text-center">
+                    +{turmasDisponiveis.length - 5} mais turmas
+                  </p>
+                )}
               </div>
-              
-              <div className="p-4 rounded-lg bg-purple-50 border border-purple-200">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-purple-800">Presentes</p>
-                    <p className="text-2xl font-bold text-purple-900">
-                      {chamadasDoUsuario.filter((chamada: any) => chamada && chamada.presente).length}
-                    </p>
-                  </div>
-                  <Users className="h-8 w-8 text-purple-600" />
-                </div>
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
-      )}
+
+        {/* Atividades Recentes */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <ClipboardText className="w-5 h-5" />
+                Atividades Recentes
+              </CardTitle>
+            </div>
+            <Button variant="outline" size="sm">
+              <ArrowRight className="w-4 h-4" />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {atividadesRecentes.length === 0 ? (
+              <div className="text-center py-6 text-muted-foreground">
+                <ClipboardText className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                <p>Nenhuma atividade encontrada</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {atividadesRecentes.map(atividade => (
+                  <div key={atividade.id} className="flex items-center justify-between p-3 border rounded-lg">
+                    <div className="flex-1">
+                      <p className="font-medium">{atividade.nome}</p>
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <span>{atividade.turmaNome}</span>
+                        <Badge variant={atividade.tipo === 'Participação' ? 'default' : 'secondary'}>
+                          {atividade.tipo}
+                        </Badge>
+                        <span>Etapa {atividade.etapa}</span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-medium">{atividade.valorTotal} pts</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
-    </DataStateWrapper>
+
+      {/* Resumo Rápido */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Users className="w-5 h-5" />
+            Resumo Rápido
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="text-center">
+              <div className="text-3xl font-bold text-primary mb-2">
+                {professores.length}
+              </div>
+              <p className="text-sm text-muted-foreground">Professores Cadastrados</p>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl font-bold text-primary mb-2">
+                {atividadesDisponiveis.length}
+              </div>
+              <p className="text-sm text-muted-foreground">Atividades Criadas</p>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl font-bold text-primary mb-2">
+                {stats.totalPresencas}
+              </div>
+              <p className="text-sm text-muted-foreground">Presenças Registradas</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   )
 }
