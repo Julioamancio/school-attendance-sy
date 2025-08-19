@@ -1862,6 +1862,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           )}
         </CardContent>
       </Card>
+      </div>
     </div>
   )
 }
