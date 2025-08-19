@@ -86,18 +86,64 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [resultadosParticipacao, setResultadosParticipacao] = useKV('resultados_participacao', [])
   const [historicoAusencias, setHistoricoAusencias] = useKV<Record<string, number>>('historico_ausencias_aleatorias', {})
   
-  // Função para forçar salvamento direto no KV
+  // Função para forçar salvamento direto no KV com validação rigorosa
   const forceSave = async (key: string, data: any) => {
     try {
+      console.log(`🔄 INICIANDO SALVAMENTO FORÇADO [${key}]:`, {
+        tipo: Array.isArray(data) ? 'array' : typeof data,
+        tamanho: Array.isArray(data) ? data.length : 'N/A',
+        primeirosItens: Array.isArray(data) ? data.slice(0, 2).map(item => ({ 
+          id: item?.id, 
+          tipo: item?.tipo || 'N/A' 
+        })) : 'N/A'
+      })
+      
+      // Salvar no KV
       await spark.kv.set(key, data)
-      const verificacao = await spark.kv.get(key)
-      const sucesso = Array.isArray(verificacao) && Array.isArray(data) 
-        ? verificacao.length === data.length 
-        : verificacao !== undefined
-      console.log(`💾 SALVAMENTO FORÇADO [${key}]:`, { sucesso, tamanho: Array.isArray(data) ? data.length : typeof data })
+      
+      // Aguardar um momento para garantir persistência
+      await new Promise(resolve => setTimeout(resolve, 200))
+      
+      // Verificar se foi salvo corretamente
+      const dadosRecuperados = await spark.kv.get(key)
+      
+      // Validação rigorosa
+      const sucesso = Array.isArray(data) && Array.isArray(dadosRecuperados)
+        ? dadosRecuperados.length === data.length &&
+          data.every(item => dadosRecuperados.some(saved => saved.id === item.id))
+        : dadosRecuperados !== undefined
+      
+      console.log(`${sucesso ? '✅' : '❌'} RESULTADO SALVAMENTO [${key}]:`, {
+        salvamentoSucesso: sucesso,
+        dadosOriginais: Array.isArray(data) ? data.length : typeof data,
+        dadosRecuperados: Array.isArray(dadosRecuperados) ? dadosRecuperados.length : typeof dadosRecuperados,
+        validacao: {
+          tiposIguais: Array.isArray(data) === Array.isArray(dadosRecuperados),
+          tamanhosIguais: Array.isArray(data) && Array.isArray(dadosRecuperados) 
+            ? data.length === dadosRecuperados.length 
+            : true
+        }
+      })
+      
+      if (!sucesso) {
+        console.error(`❌ FALHA NA VERIFICAÇÃO DE SALVAMENTO [${key}]`)
+        
+        // Tentar novamente imediatamente
+        await spark.kv.set(key, data)
+        await new Promise(resolve => setTimeout(resolve, 300))
+        
+        const segundaVerificacao = await spark.kv.get(key)
+        const sucessoSegundaTentativa = Array.isArray(data) && Array.isArray(segundaVerificacao)
+          ? segundaVerificacao.length === data.length
+          : segundaVerificacao !== undefined
+          
+        console.log(`🔄 SEGUNDA TENTATIVA [${key}]:`, { sucesso: sucessoSegundaTentativa })
+        return sucessoSegundaTentativa
+      }
+      
       return sucesso
     } catch (error) {
-      console.error(`❌ ERRO NO SALVAMENTO [${key}]:`, error)
+      console.error(`❌ ERRO CRÍTICO NO SALVAMENTO [${key}]:`, error)
       return false
     }
   }
@@ -172,8 +218,43 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [turmaSelecionadaVis, setTurmaSelecionadaVis] = useState('')
   const [etapaSelecionadaVis, setEtapaSelecionadaVis] = useState('all')
   
+  // Estado para verificação de salvamento
+  const [ultimoSalvamento, setUltimoSalvamento] = useState<string | null>(null)
+  const [statusVerificacao, setStatusVerificacao] = useState<'idle' | 'verificando' | 'sucesso' | 'erro'>('idle')
+  
   // Estados para histórico
   const [isHistoricoOpen, setIsHistoricoOpen] = useState(false)
+  
+  // Função para verificar salvamento em tempo real
+  const verificarSalvamento = async () => {
+    setStatusVerificacao('verificando')
+    try {
+      const chamadasSalvas = await spark.kv.get('chamadas') || []
+      const resultadosSalvos = await spark.kv.get('resultados_participacao') || []
+      
+      console.log('🔍 VERIFICAÇÃO EM TEMPO REAL:', {
+        chamadasNoEstado: registros.length,
+        chamadasSalvas: Array.isArray(chamadasSalvas) ? chamadasSalvas.length : 0,
+        resultadosNoEstado: resultadosParticipacao.length,
+        resultadosSalvos: Array.isArray(resultadosSalvos) ? resultadosSalvos.length : 0,
+        sincronizado: registros.length === (Array.isArray(chamadasSalvas) ? chamadasSalvas.length : 0)
+      })
+      
+      const sincronizado = registros.length === (Array.isArray(chamadasSalvas) ? chamadasSalvas.length : 0)
+      setStatusVerificacao(sincronizado ? 'sucesso' : 'erro')
+      
+      if (!sincronizado) {
+        toast.error('⚠️ Dados não sincronizados! Tentando corrigir...')
+        // Tentar corrigir automaticamente
+        await forceSave('chamadas', registros)
+        await forceSave('resultados_participacao', resultadosParticipacao)
+      }
+      
+    } catch (error) {
+      console.error('Erro na verificação:', error)
+      setStatusVerificacao('erro')
+    }
+  }
 
   // Filtrar turmas baseado no usuário
   const turmasDisponiveis = user.role === 'ADM' 
@@ -278,17 +359,32 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         removidos: registros.length - registrosFiltrados.length
       })
       
-      // Atualizar estado de uma vez
-      setRegistros(registrosFinais)
-      
-      // Aguardar um momento para o estado se propagar
-      await new Promise(resolve => setTimeout(resolve, 100))
+      // PERSISTÊNCIA ROBUSTA: Usar Promise para garantir salvamento
+      const dadosSalvos = await new Promise<{ registrosFinais: ChamadaRegistro[], resultadosFinais: any[] }>((resolve) => {
+        setRegistros((registrosAtuais) => {
+          console.log('✅ Atualizando registros de chamada:', {
+            total: registrosFinais.length,
+            novosAdicionados: novosRegistros.length
+          })
+          
+          // Aguardar e resolver com os dados finais
+          setTimeout(() => {
+            resolve({ 
+              registrosFinais, 
+              resultadosFinais: resultadosParticipacao 
+            })
+          }, 100)
+          
+          return registrosFinais
+        })
+      })
 
       // Calcular pontuação para atividades de participação
+      let resultadosAtualizados = dadosSalvos.resultadosFinais
       if (atividade.tipo === 'Participação') {
         console.log('📈 CALCULANDO PONTUAÇÃO DE PARTICIPAÇÃO...')
         
-        const novosResultados = [...resultadosParticipacao]
+        const novosResultados = [...resultadosAtualizados]
         const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
         
         console.log('Pontos por presença:', pontosPorPresenca, {
@@ -323,7 +419,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
         
         console.log('📈 RESULTADOS DE PARTICIPAÇÃO ATUALIZADOS:', {
-          anterior: resultadosParticipacao.length,
+          anterior: resultadosAtualizados.length,
           novo: novosResultados.length,
           pontosCalculados: novosResultados.map(r => ({
             alunoId: r.alunoId,
@@ -332,29 +428,36 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           }))
         })
         
-        // Atualizar resultados
-        setResultadosParticipacao(novosResultados)
-        
-        // Aguardar propagação
-        await new Promise(resolve => setTimeout(resolve, 50))
+        // Atualizar resultados e aguardar propagação
+        resultadosAtualizados = await new Promise<any[]>((resolve) => {
+          setResultadosParticipacao((resultadosAtuais) => {
+            setTimeout(() => resolve(novosResultados), 50)
+            return novosResultados
+          })
+        })
       }
 
-      // Verificar se os dados foram salvos com forçamento direto
-      const sucesso1 = await forceSave('chamadas', registros)
-      const sucesso2 = atividade.tipo === 'Participação' ? await forceSave('resultados_participacao', resultadosParticipacao) : true
+      // SALVAMENTO FORÇADO com dados corretos
+      console.log('💾 FORÇANDO SALVAMENTO COM DADOS CORRETOS...')
+      const sucesso1 = await forceSave('chamadas', dadosSalvos.registrosFinais)
+      const sucesso2 = atividade.tipo === 'Participação' ? await forceSave('resultados_participacao', resultadosAtualizados) : true
       
       if (!sucesso1 || !sucesso2) {
-        console.warn('⚠️ Salvamento automático falhou, tentando novamente...')
+        console.warn('⚠️ Salvamento direto falhou, tentando novamente...')
         
-        // Tentar novamente após delay
-        await new Promise(resolve => setTimeout(resolve, 500))
-        await forceSave('chamadas', registros)
+        // Tentar novamente com delay maior
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        await forceSave('chamadas', dadosSalvos.registrosFinais)
         if (atividade.tipo === 'Participação') {
-          await forceSave('resultados_participacao', resultadosParticipacao)
+          await forceSave('resultados_participacao', resultadosAtualizados)
         }
       }
       
       const totalPresencas = novosRegistros.filter(r => r.presente).length
+      
+      // Marcar o último salvamento
+      setUltimoSalvamento(new Date().toISOString())
+      setStatusVerificacao('sucesso')
       
       toast.success(
         `✅ Chamada salva! ${totalPresencas}/${alunosAtividade.length} presentes`,
@@ -471,8 +574,8 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         presentes: novosRegistros.filter(r => r.presente).length
       })
 
-      // Atualizar registros de forma mais robusta
-      const sucesso = await new Promise<boolean>((resolve) => {
+      // Atualizar registros de forma mais robusta com dados corretos
+      const dadosSalvos = await new Promise<{ registrosFinais: ChamadaRegistro[], resultadosFinais: any[] }>((resolve) => {
         setRegistros((registrosAtuais) => {
           try {
             console.log('📊 Estado atual (lote):', {
@@ -493,25 +596,25 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               adicionados: novosRegistros.length
             })
             
-            setTimeout(() => resolve(true), 100)
+            setTimeout(() => resolve({ 
+              registrosFinais: registrosAtualizados, 
+              resultadosFinais: resultadosParticipacao 
+            }), 100)
             return registrosAtualizados
           } catch (error) {
             console.error('❌ ERRO AO ATUALIZAR REGISTROS (LOTE):', error)
-            resolve(false)
+            resolve({ registrosFinais: registrosAtuais, resultadosFinais: resultadosParticipacao })
             return registrosAtuais
           }
         })
       })
 
-      if (!sucesso) {
-        throw new Error('Falha ao persistir dados da chamada em lote')
-      }
-
       // Calcular pontuação para atividades de participação
+      let resultadosAtualizados = dadosSalvos.resultadosFinais
       if (atividade.tipo === 'Participação') {
         console.log('📈 CALCULANDO PONTUAÇÃO DE PARTICIPAÇÃO (LOTE)...')
         
-        await new Promise<void>((resolve) => {
+        resultadosAtualizados = await new Promise<any[]>((resolve) => {
           setResultadosParticipacao((resultadosAtuais) => {
             try {
               const novosResultados = [...resultadosAtuais]
@@ -542,15 +645,29 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               })
               
               console.log('📈 Resultados de participação (lote) atualizados:', novosResultados.length)
-              setTimeout(resolve, 50)
+              setTimeout(() => resolve(novosResultados), 50)
               return novosResultados
             } catch (error) {
               console.error('⚠️ Erro ao calcular pontuação (lote):', error)
-              resolve()
+              resolve(resultadosAtuais)
               return resultadosAtuais
             }
           })
         })
+      }
+
+      // SALVAMENTO FORÇADO com dados corretos
+      console.log('💾 FORÇANDO SALVAMENTO (LOTE) COM DADOS CORRETOS...')
+      const sucesso1 = await forceSave('chamadas', dadosSalvos.registrosFinais)
+      const sucesso2 = atividade.tipo === 'Participação' ? await forceSave('resultados_participacao', resultadosAtualizados) : true
+      
+      if (!sucesso1 || !sucesso2) {
+        console.warn('⚠️ Salvamento direto (lote) falhou, tentando novamente...')
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        await forceSave('chamadas', dadosSalvos.registrosFinais)
+        if (atividade.tipo === 'Participação') {
+          await forceSave('resultados_participacao', resultadosAtualizados)
+        }
       }
 
       const totalPresencas = novosRegistros.filter(r => r.presente).length
@@ -738,8 +855,8 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
       }
 
-      // Atualizar registros de forma mais robusta
-      const sucesso = await new Promise<boolean>((resolve) => {
+      // Atualizar registros de forma mais robusta com dados corretos
+      const dadosSalvos = await new Promise<{ registrosFinais: ChamadaRegistro[], resultadosFinais: any[] }>((resolve) => {
         setRegistros((registrosAtuais) => {
           try {
             console.log('📊 Estado atual (aleatória):', {
@@ -764,25 +881,25 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               adicionados: novosRegistros.length
             })
             
-            setTimeout(() => resolve(true), 100)
+            setTimeout(() => resolve({ 
+              registrosFinais: registrosAtualizados, 
+              resultadosFinais: resultadosParticipacao 
+            }), 100)
             return registrosAtualizados
           } catch (error) {
             console.error('❌ ERRO AO ATUALIZAR REGISTROS (ALEATÓRIA):', error)
-            resolve(false)
+            resolve({ registrosFinais: registrosAtuais, resultadosFinais: resultadosParticipacao })
             return registrosAtuais
           }
         })
       })
 
-      if (!sucesso) {
-        throw new Error('Falha ao persistir dados da chamada aleatória')
-      }
-
       // Calcular pontuação para atividades de participação
+      let resultadosAtualizados = dadosSalvos.resultadosFinais
       if (atividade.tipo === 'Participação') {
         console.log('📈 CALCULANDO PONTUAÇÃO DE PARTICIPAÇÃO (ALEATÓRIA)...')
         
-        await new Promise<void>((resolve) => {
+        resultadosAtualizados = await new Promise<any[]>((resolve) => {
           setResultadosParticipacao((resultadosAtuais) => {
             try {
               const novosResultados = [...resultadosAtuais]
@@ -813,15 +930,29 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               })
               
               console.log('📈 Resultados de participação (aleatória) atualizados:', novosResultados.length)
-              setTimeout(resolve, 50)
+              setTimeout(() => resolve(novosResultados), 50)
               return novosResultados
             } catch (error) {
               console.error('⚠️ Erro ao calcular pontuação (aleatória):', error)
-              resolve()
+              resolve(resultadosAtuais)
               return resultadosAtuais
             }
           })
         })
+      }
+
+      // SALVAMENTO FORÇADO com dados corretos
+      console.log('💾 FORÇANDO SALVAMENTO (ALEATÓRIA) COM DADOS CORRETOS...')
+      const sucesso1 = await forceSave('chamadas', dadosSalvos.registrosFinais)
+      const sucesso2 = atividade.tipo === 'Participação' ? await forceSave('resultados_participacao', resultadosAtualizados) : true
+      
+      if (!sucesso1 || !sucesso2) {
+        console.warn('⚠️ Salvamento direto (aleatória) falhou, tentando novamente...')
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        await forceSave('chamadas', dadosSalvos.registrosFinais)
+        if (atividade.tipo === 'Participação') {
+          await forceSave('resultados_participacao', resultadosAtualizados)
+        }
       }
 
       const totalPresencas = novosRegistros.filter(r => r.presente).length
@@ -870,35 +1001,59 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   }
 
   // Função para deletar registro
-  const deletarRegistro = (registroId: string) => {
-    setRegistros((registrosAtuais) => {
-      const novosRegistros = registrosAtuais.filter(r => r.id !== registroId)
-      console.log('Registro deletado:', { registroId, registrosRestantes: novosRegistros.length })
-      return novosRegistros
-    })
-    toast.success(
-      'Registro deletado',
-      {
-        icon: <Trash2 className="h-4 w-4" />
-      }
-    )
+  const deletarRegistro = async (registroId: string) => {
+    try {
+      const novosRegistros = await new Promise<ChamadaRegistro[]>((resolve) => {
+        setRegistros((registrosAtuais) => {
+          const dadosAtualizados = registrosAtuais.filter(r => r.id !== registroId)
+          console.log('Registro deletado:', { registroId, registrosRestantes: dadosAtualizados.length })
+          setTimeout(() => resolve(dadosAtualizados), 50)
+          return dadosAtualizados
+        })
+      })
+      
+      // Forçar salvamento
+      await forceSave('chamadas', novosRegistros)
+      
+      toast.success(
+        'Registro deletado',
+        {
+          icon: <Trash2 className="h-4 w-4" />
+        }
+      )
+    } catch (error) {
+      console.error('Erro ao deletar registro:', error)
+      toast.error('Erro ao deletar registro')
+    }
   }
 
   // Função para editar presença
-  const editarPresenca = (registroId: string, presente: boolean) => {
-    setRegistros((registrosAtuais) => {
-      const novosRegistros = registrosAtuais.map(r => 
-        r.id === registroId ? { ...r, presente } : r
+  const editarPresenca = async (registroId: string, presente: boolean) => {
+    try {
+      const novosRegistros = await new Promise<ChamadaRegistro[]>((resolve) => {
+        setRegistros((registrosAtuais) => {
+          const dadosAtualizados = registrosAtuais.map(r => 
+            r.id === registroId ? { ...r, presente } : r
+          )
+          console.log('Presença editada:', { registroId, presente })
+          setTimeout(() => resolve(dadosAtualizados), 50)
+          return dadosAtualizados
+        })
+      })
+      
+      // Forçar salvamento
+      await forceSave('chamadas', novosRegistros)
+      
+      toast.success(
+        'Presença atualizada',
+        {
+          icon: <Edit className="h-4 w-4" />
+        }
       )
-      console.log('Presença editada:', { registroId, presente })
-      return novosRegistros
-    })
-    toast.success(
-      'Presença atualizada',
-      {
-        icon: <Edit className="h-4 w-4" />
-      }
-    )
+    } catch (error) {
+      console.error('Erro ao editar presença:', error)
+      toast.error('Erro ao editar presença')
+    }
   }
 
   // Obter registros para visualização organizada
@@ -922,27 +1077,36 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header Section */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Lançamento de Chamada</h1>
-          <p className="text-muted-foreground">Registre a presença dos alunos nas atividades</p>
-        </div>
+      {/* Header Section with Professional Layout */}
+      <div className="bg-gradient-to-r from-primary/5 to-accent/5 border rounded-lg p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
+              <CheckSquare className="h-8 w-8 text-primary" />
+              Lançamento de Chamada
+            </h1>
+            <p className="text-muted-foreground mt-2">
+              Registre a presença dos alunos nas atividades de forma profissional e organizada
+            </p>
+          </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-wrap gap-2 lg:gap-3">
-          {/* Batch Attendance Dialog */}
-          <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" className="flex items-center gap-2">
-                <SquaresFour className="h-4 w-4" />
-                Chamada em Lote
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>Chamada em Lote por Período</DialogTitle>
-              </DialogHeader>
+          {/* Action Buttons with Better Spacing */}
+          <div className="flex flex-wrap gap-3">
+            {/* Batch Attendance Dialog */}
+            <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="flex items-center gap-2 px-4 py-2">
+                  <SquaresFour className="h-4 w-4" />
+                  Chamada em Lote
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <SquaresFour className="h-5 w-5" />
+                    Chamada em Lote por Período
+                  </DialogTitle>
+                </DialogHeader>
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -1101,14 +1265,17 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           {/* Random 80% Attendance Dialog */}
           <Dialog open={isChamadaAleatoriaOpen} onOpenChange={setIsChamadaAleatoriaOpen}>
             <DialogTrigger asChild>
-              <Button variant="outline" className="flex items-center gap-2">
+              <Button variant="outline" className="flex items-center gap-2 px-4 py-2">
                 <Shuffle className="h-4 w-4" />
                 Chamada 80% Aleatória
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-lg">
               <DialogHeader>
-                <DialogTitle>Chamada 80% Aleatória</DialogTitle>
+                <DialogTitle className="flex items-center gap-2">
+                  <Shuffle className="h-5 w-5" />
+                  Chamada 80% Aleatória
+                </DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
@@ -1245,14 +1412,17 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           {/* View Attendance Records Dialog */}
           <Dialog open={isVisualizacaoOpen} onOpenChange={setIsVisualizacaoOpen}>
             <DialogTrigger asChild>
-              <Button variant="outline" className="flex items-center gap-2">
+              <Button variant="outline" className="flex items-center gap-2 px-4 py-2">
                 <Users className="h-4 w-4" />
                 Ver Chamadas
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-6xl">
               <DialogHeader>
-                <DialogTitle>Visualização Organizada de Chamadas</DialogTitle>
+                <DialogTitle className="flex items-center gap-2">
+                  <Users className="h-5 w-5" />
+                  Visualização Organizada de Chamadas
+                </DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
@@ -1347,14 +1517,17 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           {/* History Dialog */}
           <Dialog open={isHistoricoOpen} onOpenChange={setIsHistoricoOpen}>
             <DialogTrigger asChild>
-              <Button variant="outline" className="flex items-center gap-2">
+              <Button variant="outline" className="flex items-center gap-2 px-4 py-2">
                 <History className="h-4 w-4" />
                 Histórico
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-4xl">
               <DialogHeader>
-                <DialogTitle>Histórico de Chamadas</DialogTitle>
+                <DialogTitle className="flex items-center gap-2">
+                  <History className="h-5 w-5" />
+                  Histórico de Chamadas
+                </DialogTitle>
               </DialogHeader>
               <div className="space-y-4 max-h-96 overflow-y-auto">
                 {registros.length === 0 ? (
@@ -1405,69 +1578,123 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               </div>
             </DialogContent>
           </Dialog>
+
+          {/* Verification Button */}
+          <Button 
+            variant="outline" 
+            onClick={verificarSalvamento}
+            disabled={statusVerificacao === 'verificando'}
+            className="flex items-center gap-2 px-4 py-2"
+          >
+            {statusVerificacao === 'verificando' ? (
+              <Clock className="h-4 w-4 animate-spin" />
+            ) : statusVerificacao === 'sucesso' ? (
+              <CheckCircle className="h-4 w-4 text-green-600" />
+            ) : statusVerificacao === 'erro' ? (
+              <XCircle className="h-4 w-4 text-red-600" />
+            ) : (
+              <CheckSquare className="h-4 w-4" />
+            )}
+            Verificar Dados
         </div>
       </div>
 
-      {/* Statistics Section */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
+      {/* Statistics Section with Professional Cards and Status */}
+      <div className="space-y-4">
+        {/* Status Bar */}
+        <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg border">
+          <div className="flex items-center gap-3">
+            <div className={`h-3 w-3 rounded-full ${
+              statusVerificacao === 'sucesso' ? 'bg-green-500' :
+              statusVerificacao === 'erro' ? 'bg-red-500' :
+              statusVerificacao === 'verificando' ? 'bg-yellow-500 animate-pulse' :
+              'bg-gray-300'
+            }`} />
+            <span className="text-sm font-medium">
+              {statusVerificacao === 'sucesso' ? 'Dados sincronizados' :
+               statusVerificacao === 'erro' ? 'Erro na sincronização' :
+               statusVerificacao === 'verificando' ? 'Verificando...' :
+               'Status não verificado'}
+            </span>
+            {ultimoSalvamento && (
+              <span className="text-xs text-muted-foreground">
+                Último salvamento: {new Date(ultimoSalvamento).toLocaleTimeString()}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Statistics Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card className="border-l-4 border-l-blue-500">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Total Registros</p>
-                <p className="text-2xl font-bold">{registros.length}</p>
+                <p className="text-2xl font-bold text-blue-600">{registros.length}</p>
               </div>
-              <CheckSquare className="h-8 w-8 text-muted-foreground" />
+              <div className="h-12 w-12 rounded-full bg-blue-100 flex items-center justify-center">
+                <CheckSquare className="h-6 w-6 text-blue-600" />
+              </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-l-4 border-l-green-500">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Presenças</p>
                 <p className="text-2xl font-bold text-green-600">{registros.filter(r => r.presente).length}</p>
               </div>
-              <CheckCircle className="h-8 w-8 text-green-500" />
+              <div className="h-12 w-12 rounded-full bg-green-100 flex items-center justify-center">
+                <CheckCircle className="h-6 w-6 text-green-600" />
+              </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-l-4 border-l-red-500">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Ausências</p>
                 <p className="text-2xl font-bold text-red-600">{registros.filter(r => !r.presente).length}</p>
               </div>
-              <XCircle className="h-8 w-8 text-red-500" />
+              <div className="h-12 w-12 rounded-full bg-red-100 flex items-center justify-center">
+                <XCircle className="h-6 w-6 text-red-600" />
+              </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-l-4 border-l-purple-500">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Resultados</p>
-                <p className="text-2xl font-bold text-blue-600">{resultadosParticipacao.length}</p>
+                <p className="text-2xl font-bold text-purple-600">{resultadosParticipacao.length}</p>
               </div>
-              <Calculator className="h-8 w-8 text-blue-500" />
+              <div className="h-12 w-12 rounded-full bg-purple-100 flex items-center justify-center">
+                <Calculator className="h-6 w-6 text-purple-600" />
+              </div>
             </div>
           </CardContent>
         </Card>
       </div>
+    </div>
 
-      {/* Main Form Section */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckSquare className="h-5 w-5" />
-            Lançar Chamada
+      {/* Main Form Section with Professional Styling */}
+      <Card className="shadow-lg border-0 bg-gradient-to-br from-card to-card/50">
+        <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b">
+          <CardTitle className="flex items-center gap-3 text-xl">
+            <div className="h-10 w-10 rounded-lg bg-primary/20 flex items-center justify-center">
+              <CheckSquare className="h-5 w-5 text-primary" />
+            </div>
+            Lançar Chamada Manual
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="p-6 space-y-6">
           {/* Form Fields */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -1508,24 +1735,32 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           {/* Activity Info and Students List */}
           {atividade && (
             <div className="space-y-6">
-              {/* Activity Information */}
-              <div className="flex items-center gap-2 p-4 bg-muted/30 rounded-lg">
-                <Badge variant="outline">
-                  {turmaAtividade?.nome} - Etapa {atividade.etapa}
-                </Badge>
-                <Badge>
-                  {atividade.pontosMaximos} pontos
-                </Badge>
-                {verificarPontosCompletos(atividade.id, parseInt(atividade.etapa)) && (
-                  <Badge variant="default" className="bg-green-500">
-                    ✅ Pontos Completos
+              {/* Activity Information with Enhanced Styling */}
+              <div className="bg-gradient-to-r from-muted/30 to-muted/10 border border-muted rounded-lg p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
+                    <span className="font-medium">{turmaAtividade?.nome}</span>
                   </Badge>
-                )}
+                  <Badge variant="outline" className="bg-accent/10 text-accent border-accent/20">
+                    Etapa {atividade.etapa}
+                  </Badge>
+                  <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                    {atividade.pontosMaximos} pontos máximos
+                  </Badge>
+                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                    {atividade.tipo}
+                  </Badge>
+                  {verificarPontosCompletos(atividade.id, parseInt(atividade.etapa)) && (
+                    <Badge className="bg-green-500 text-white border-green-600">
+                      ✅ Pontos Completos
+                    </Badge>
+                  )}
+                </div>
               </div>
 
-              {/* Students Selection */}
+              {/* Students Selection with Enhanced UI */}
               <div className="space-y-4">
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-3">
                   <Button 
                     variant="outline" 
                     size="sm"
@@ -1536,9 +1771,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                       })
                       setPresencas(novasPresencas)
                     }}
-                    className="flex items-center gap-1"
+                    className="flex items-center gap-2 bg-green-50 hover:bg-green-100 text-green-700 border-green-200"
                   >
-                    <CheckCircle className="h-3 w-3" />
+                    <CheckCircle className="h-4 w-4" />
                     Selecionar Todos
                   </Button>
                   <Button 
@@ -1551,54 +1786,76 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                       })
                       setPresencas(novasPresencas)
                     }}
-                    className="flex items-center gap-1"
+                    className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 border-red-200"
                   >
-                    <XCircle className="h-3 w-3" />
+                    <XCircle className="h-4 w-4" />
                     Desmarcar Todos
                   </Button>
                 </div>
 
-                {/* Students Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto border rounded-lg p-4">
-                  {alunosAtividade.map(aluno => (
-                    <div key={aluno.id} className="flex items-center space-x-2 p-2 hover:bg-muted/50 rounded transition-colors">
-                      <Checkbox 
-                        id={aluno.id}
-                        checked={presencas[aluno.id] || false}
-                        onCheckedChange={(checked) => {
-                          setPresencas(prev => ({
-                            ...prev,
-                            [aluno.id]: checked as boolean
-                          }))
-                        }}
-                      />
-                      <Label htmlFor={aluno.id} className="flex-1 cursor-pointer">
-                        {aluno.nome}
-                      </Label>
-                    </div>
-                  ))}
+                {/* Students Grid with Enhanced Layout */}
+                <div className="bg-muted/20 border border-muted rounded-lg p-4">
+                  <h4 className="text-sm font-medium text-muted-foreground mb-3">
+                    Alunos da Atividade ({alunosAtividade.length} total)
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto">
+                    {alunosAtividade.map(aluno => (
+                      <div key={aluno.id} className="flex items-center space-x-3 p-3 hover:bg-card rounded-lg transition-colors border border-transparent hover:border-border">
+                        <Checkbox 
+                          id={aluno.id}
+                          checked={presencas[aluno.id] || false}
+                          onCheckedChange={(checked) => {
+                            setPresencas(prev => ({
+                              ...prev,
+                              [aluno.id]: checked as boolean
+                            }))
+                          }}
+                          className="data-[state=checked]:bg-green-600 data-[state=checked]:border-green-600"
+                        />
+                        <Label htmlFor={aluno.id} className="flex-1 cursor-pointer font-medium">
+                          {aluno.nome}
+                        </Label>
+                        {presencas[aluno.id] && (
+                          <CheckCircle className="h-4 w-4 text-green-600" />
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 
               {/* Footer with Summary and Save Button */}
-              <div className="flex flex-col md:flex-row justify-between items-center gap-4 p-4 bg-muted/30 rounded-lg">
-                <div className="text-sm text-muted-foreground">
-                  {presencas && typeof presencas === 'object' 
-                    ? Object.values(presencas).filter(Boolean).length 
-                    : 0} de {alunosAtividade.length} alunos presentes
+              <div className="bg-gradient-to-r from-primary/5 to-accent/5 border border-primary/10 rounded-lg p-6">
+                <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                  <div className="text-center md:text-left">
+                    <div className="text-lg font-semibold text-foreground">
+                      {presencas && typeof presencas === 'object' 
+                        ? Object.values(presencas).filter(Boolean).length 
+                        : 0} de {alunosAtividade.length} alunos presentes
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      Data: {new Date(dataChamadaNormal).toLocaleDateString('pt-BR')}
+                    </div>
+                  </div>
+                  <Button 
+                    onClick={salvarChamadaNormal}
+                    disabled={salvando || alunosAtividade.length === 0}
+                    size="lg"
+                    className="flex items-center gap-3 min-w-[160px] h-12 bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70"
+                  >
+                    {salvando ? (
+                      <>
+                        <Clock className="h-5 w-5 animate-spin" />
+                        Salvando...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-5 w-5" />
+                        Salvar Chamada
+                      </>
+                    )}
+                  </Button>
                 </div>
-                <Button 
-                  onClick={salvarChamadaNormal}
-                  disabled={salvando}
-                  className="flex items-center gap-2 min-w-[140px]"
-                >
-                  {salvando ? (
-                    <Clock className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Save className="h-4 w-4" />
-                  )}
-                  {salvando ? 'Salvando...' : 'Salvar Chamada'}
-                </Button>
               </div>
             </div>
           )}
