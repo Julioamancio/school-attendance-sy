@@ -1863,4 +1863,3 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     </div>
   )
 }
-}
