@@ -1596,7 +1596,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
               <CheckSquare className="h-4 w-4" />
             )}
             Verificar Dados
-        </div>
+          </Button>
       </div>
 
       {/* Statistics Section with Professional Cards and Status */}
