@@ -1682,7 +1682,6 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           </CardContent>
         </Card>
       </div>
-    </div>
 
       {/* Main Form Section with Professional Styling */}
       <Card className="shadow-lg border-0 bg-gradient-to-br from-card to-card/50">
