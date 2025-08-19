@@ -42,8 +42,43 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
         setIsLoading(true)
         setError(null)
         
+        // Verificar e limpar dados inconsistentes
+        const chamadasBrutas = await spark.kv.get('chamadas')
+        console.log('📊 Verificando dados de chamada no KV:', {
+          tipo: typeof chamadasBrutas,
+          length: Array.isArray(chamadasBrutas) ? chamadasBrutas.length : 'N/A',
+          dados: chamadasBrutas
+        })
+        
+        // Se há dados de chamada inconsistentes ou de teste, limpar
+        if (Array.isArray(chamadasBrutas) && chamadasBrutas.length > 0) {
+          const chamadasValidas = chamadasBrutas.filter(c => 
+            c && 
+            typeof c === 'object' && 
+            c.id && 
+            c.atividadeId && 
+            c.alunoId && 
+            c.data && 
+            typeof c.presente === 'boolean' &&
+            c.tipo &&
+            typeof c.etapa === 'number'
+          )
+          
+          console.log('🔍 Validação de dados:', {
+            totalOriginal: chamadasBrutas.length,
+            totalValido: chamadasValidas.length,
+            removidos: chamadasBrutas.length - chamadasValidas.length
+          })
+          
+          // Se há dados inválidos, limpar o KV
+          if (chamadasValidas.length !== chamadasBrutas.length) {
+            console.log('🧹 Limpando dados inconsistentes...')
+            await spark.kv.set('chamadas', chamadasValidas)
+          }
+        }
+        
         // Simulate a brief loading time to show loading state
-        await new Promise(resolve => setTimeout(resolve, 500))
+        await new Promise(resolve => setTimeout(resolve, 300))
         
         // Check if critical data is missing
         if (!Array.isArray(turmas) && turmas !== null) {
@@ -117,6 +152,15 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
 
   // Contar sessões de chamada únicas (contando por atividade + data)
   const contarSessoesChamada = () => {
+    // Verificar se há dados reais
+    if (!Array.isArray(chamadas) || chamadas.length === 0) {
+      console.log('📊 Nenhuma chamada encontrada no KV:', { 
+        tipo: typeof chamadas, 
+        length: Array.isArray(chamadas) ? chamadas.length : 'N/A' 
+      })
+      return 0
+    }
+
     const sessoesUnicas = new Set()
     
     // Agrupar por atividade + data + tipo para contar sessões únicas
@@ -128,11 +172,14 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       }
     })
     
+    const resultado = sessoesUnicas.size
+    
     // Debug para entender os dados
     console.log('📊 CONTAGEM DE CHAMADAS:', {
       totalRegistrosBrutos: safeChamadas.length,
       registrosDoUsuario: chamadasDoUsuario.length,
-      sessoesUnicas: sessoesUnicas.size,
+      sessoesUnicas: resultado,
+      dadosValidos: chamadasDoUsuario.filter(c => c?.atividadeId && c?.data && c?.tipo).length,
       exemploRegistros: chamadasDoUsuario.slice(0, 3).map(c => ({
         atividade: c?.atividadeId,
         data: c?.data,
@@ -142,7 +189,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       todasAsSessoes: Array.from(sessoesUnicas).slice(0, 5)
     })
     
-    return sessoesUnicas.size
+    return resultado
   }
 
   // Calcular taxa de presença baseada nas chamadas do usuário
