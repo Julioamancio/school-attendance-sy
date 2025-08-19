@@ -932,9 +932,6 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-2 lg:gap-3">
           {/* Batch Attendance Dialog */}
-        {/* Action Buttons */}
-        <div className="flex flex-wrap gap-2 lg:gap-3">
-          {/* Batch Attendance Dialog */}
           <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="flex items-center gap-2">
