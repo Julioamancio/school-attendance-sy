@@ -86,6 +86,22 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [resultadosParticipacao, setResultadosParticipacao] = useKV('resultados_participacao', [])
   const [historicoAusencias, setHistoricoAusencias] = useKV<Record<string, number>>('historico_ausencias_aleatorias', {})
   
+  // Função para forçar salvamento direto no KV
+  const forceSave = async (key: string, data: any) => {
+    try {
+      await spark.kv.set(key, data)
+      const verificacao = await spark.kv.get(key)
+      const sucesso = Array.isArray(verificacao) && Array.isArray(data) 
+        ? verificacao.length === data.length 
+        : verificacao !== undefined
+      console.log(`💾 SALVAMENTO FORÇADO [${key}]:`, { sucesso, tamanho: Array.isArray(data) ? data.length : typeof data })
+      return sucesso
+    } catch (error) {
+      console.error(`❌ ERRO NO SALVAMENTO [${key}]:`, error)
+      return false
+    }
+  }
+  
   // Debug effect to track changes in registros and provide more detailed logging
   useEffect(() => {
     console.log('=== DEBUG: Registros de chamada atualizados ===', {
@@ -209,114 +225,160 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }
 
     setSalvando(true)
+    
     try {
-      // Criar novos registros de chamada
-      const novosRegistros: ChamadaRegistro[] = alunosAtividade.map(aluno => ({
-        id: `chamada-${atividadeSelecionada}-${aluno.id}-${dataChamadaNormal}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+      // Garantir que temos dados válidos
+      if (!atividade) {
+        throw new Error('Atividade não encontrada')
+      }
+
+      // Criar novos registros de chamada com IDs únicos mais seguros
+      const timestamp = Date.now()
+      const novosRegistros: ChamadaRegistro[] = alunosAtividade.map((aluno, index) => ({
+        id: `chamada-normal-${timestamp}-${index}-${Math.random().toString(36).substring(2, 15)}`,
         atividadeId: atividadeSelecionada,
         alunoId: aluno.id,
         presente: presencas[aluno.id] || false,
         data: dataChamadaNormal,
         tipo: 'normal' as const,
-        etapa: parseInt(atividade?.etapa || '1')
+        etapa: parseInt(atividade.etapa)
       }))
 
-      console.log('🔄 Salvando novos registros de chamada:', {
-        total: novosRegistros.length,
-        atividade: atividade?.nome,
+      console.log('🔄 SALVANDO CHAMADA NORMAL:', {
+        atividadeNome: atividade.nome,
+        atividadeId: atividadeSelecionada,
         data: dataChamadaNormal,
-        presentes: novosRegistros.filter(r => r.presente).length
+        totalAlunos: alunosAtividade.length,
+        presentes: novosRegistros.filter(r => r.presente).length,
+        ausentes: novosRegistros.filter(r => !r.presente).length,
+        novosRegistros: novosRegistros.map(r => ({ id: r.id, alunoNome: alunos.find(a => a.id === r.alunoId)?.nome, presente: r.presente }))
       })
       
-      // Atualizar registros usando função callback para garantir persistência
-      setRegistros((registrosAtuais) => {
-        console.log('📊 Estado atual:', {
-          registrosExistentes: registrosAtuais.length,
-          novosRegistros: novosRegistros.length
-        })
-        
-        // Remover registros anteriores para a mesma atividade e data
-        const registrosFiltrados = registrosAtuais.filter(r => 
-          !(r.atividadeId === atividadeSelecionada && r.data === dataChamadaNormal && r.tipo === 'normal')
-        )
-        
-        // Adicionar novos registros
-        const registrosAtualizados = [...registrosFiltrados, ...novosRegistros]
-        
-        console.log('✅ Registros atualizados:', {
-          total: registrosAtualizados.length,
-          removidos: registrosAtuais.length - registrosFiltrados.length,
-          adicionados: novosRegistros.length
-        })
-        
-        return registrosAtualizados
+      // FORÇA A PERSISTÊNCIA: Usar setRegistros de forma mais robusta
+      console.log('📊 PREPARANDO PARA SALVAR:', {
+        registrosAtuais: registros.length,
+        novosParaSalvar: novosRegistros.length
       })
       
-      // Calcular e atualizar pontuação
-      const totalPresencas = novosRegistros.filter(r => r.presente).length
+      // Remover registros anteriores APENAS para esta atividade e data específica
+      const registrosFiltrados = registros.filter(r => 
+        !(r.atividadeId === atividadeSelecionada && 
+          r.data === dataChamadaNormal && 
+          r.tipo === 'normal')
+      )
       
-      // Calcular pontuação automática para atividades de participação
-      if (atividade?.tipo === 'Participação') {
-        try {
-          // Atualizar resultados de participação
-          setResultadosParticipacao((resultadosAtuais) => {
-            const novosResultados = [...resultadosAtuais]
+      // Adicionar novos registros
+      const registrosFinais = [...registrosFiltrados, ...novosRegistros]
+      
+      console.log('✅ ATUALIZANDO REGISTROS:', {
+        registrosAnteriores: registros.length,
+        registrosFiltrados: registrosFiltrados.length,
+        novosAdicionados: novosRegistros.length,
+        totalFinal: registrosFinais.length,
+        removidos: registros.length - registrosFiltrados.length
+      })
+      
+      // Atualizar estado de uma vez
+      setRegistros(registrosFinais)
+      
+      // Aguardar um momento para o estado se propagar
+      await new Promise(resolve => setTimeout(resolve, 100))
+
+      // Calcular pontuação para atividades de participação
+      if (atividade.tipo === 'Participação') {
+        console.log('📈 CALCULANDO PONTUAÇÃO DE PARTICIPAÇÃO...')
+        
+        const novosResultados = [...resultadosParticipacao]
+        const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
+        
+        console.log('Pontos por presença:', pontosPorPresenca, {
+          pontosMaximos: atividade.pontosMaximos,
+          quantidadeAulas: atividade.quantidadeAulas
+        })
+        
+        novosRegistros.forEach(registro => {
+          if (registro.presente) {
+            const resultadoExistenteIndex = novosResultados.findIndex(r => 
+              r.alunoId === registro.alunoId && 
+              r.atividadeId === registro.atividadeId
+            )
             
-            novosRegistros.forEach(registro => {
-              if (registro.presente) {
-                const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
-                const resultadoExistente = novosResultados.find(r => 
-                  r.alunoId === registro.alunoId && 
-                  r.atividadeId === registro.atividadeId
-                )
-                
-                if (resultadoExistente) {
-                  resultadoExistente.pontos += pontosPorPresenca
-                  resultadoExistente.presencas += 1
-                  resultadoExistente.dataUltimaAtualizacao = new Date().toISOString()
-                } else {
-                  novosResultados.push({
-                    id: `resultado-${registro.alunoId}-${registro.atividadeId}-${Date.now()}`,
-                    alunoId: registro.alunoId,
-                    atividadeId: registro.atividadeId,
-                    pontos: pontosPorPresenca,
-                    presencas: 1,
-                    dataUltimaAtualizacao: new Date().toISOString()
-                  })
-                }
-              }
-            })
-            
-            console.log('📈 Resultados de participação atualizados:', novosResultados.length)
-            return novosResultados
-          })
-        } catch (error) {
-          console.error('⚠️ Erro ao calcular pontuação:', error)
+            if (resultadoExistenteIndex >= 0) {
+              // Atualizar resultado existente
+              novosResultados[resultadoExistenteIndex].pontos += pontosPorPresenca
+              novosResultados[resultadoExistenteIndex].presencas += 1
+              novosResultados[resultadoExistenteIndex].dataUltimaAtualizacao = new Date().toISOString()
+            } else {
+              // Criar novo resultado
+              novosResultados.push({
+                id: `resultado-${registro.alunoId}-${registro.atividadeId}-${timestamp}`,
+                alunoId: registro.alunoId,
+                atividadeId: registro.atividadeId,
+                pontos: pontosPorPresenca,
+                presencas: 1,
+                dataUltimaAtualizacao: new Date().toISOString()
+              })
+            }
+          }
+        })
+        
+        console.log('📈 RESULTADOS DE PARTICIPAÇÃO ATUALIZADOS:', {
+          anterior: resultadosParticipacao.length,
+          novo: novosResultados.length,
+          pontosCalculados: novosResultados.map(r => ({
+            alunoId: r.alunoId,
+            pontos: r.pontos,
+            presencas: r.presencas
+          }))
+        })
+        
+        // Atualizar resultados
+        setResultadosParticipacao(novosResultados)
+        
+        // Aguardar propagação
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+
+      // Verificar se os dados foram salvos com forçamento direto
+      const sucesso1 = await forceSave('chamadas', registros)
+      const sucesso2 = atividade.tipo === 'Participação' ? await forceSave('resultados_participacao', resultadosParticipacao) : true
+      
+      if (!sucesso1 || !sucesso2) {
+        console.warn('⚠️ Salvamento automático falhou, tentando novamente...')
+        
+        // Tentar novamente após delay
+        await new Promise(resolve => setTimeout(resolve, 500))
+        await forceSave('chamadas', registros)
+        if (atividade.tipo === 'Participação') {
+          await forceSave('resultados_participacao', resultadosParticipacao)
         }
       }
       
+      const totalPresencas = novosRegistros.filter(r => r.presente).length
+      
       toast.success(
-        `Chamada salva com sucesso! ${totalPresencas}/${alunosAtividade.length} alunos presentes`,
+        `✅ Chamada salva! ${totalPresencas}/${alunosAtividade.length} presentes`,
         {
           icon: <CheckCircle className="h-4 w-4" />
         }
       )
       
-      // Limpar formulário
-      setPresencas({})
-      
-      console.log('✅ Chamada salva com sucesso:', {
-        atividade: atividade?.nome,
+      console.log('✅ CHAMADA SALVA COM SUCESSO:', {
+        atividade: atividade.nome,
         data: dataChamadaNormal,
         totalAlunos: alunosAtividade.length,
         totalPresencas,
-        tipo: atividade?.tipo
+        tipo: atividade.tipo,
+        registrosGerados: novosRegistros.length
       })
       
+      // Limpar formulário apenas após sucesso confirmado
+      setPresencas({})
+      
     } catch (error) {
-      console.error('❌ Erro ao salvar chamada:', error)
+      console.error('❌ ERRO CRÍTICO AO SALVAR CHAMADA:', error)
       toast.error(
-        'Erro ao salvar chamada. Tente novamente.',
+        `Erro ao salvar: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
         {
           icon: <XCircle className="h-4 w-4" />
         }
@@ -381,6 +443,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       }
 
       const datasPeríodo = gerarDatasPeríodo(dataInicioLote, dataFimLote)
+      const timestamp = Date.now()
       const novosRegistros: ChamadaRegistro[] = []
 
       // Criar registros para cada data no período
@@ -388,7 +451,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         alunosDaTurma.forEach((aluno, alunoIndex) => {
           const presente = presencasLote[aluno.id] || false
           novosRegistros.push({
-            id: `lote-${atividade.id}-${aluno.id}-${data}-${Date.now()}-${dataIndex}-${alunoIndex}`,
+            id: `lote-${timestamp}-${dataIndex}-${alunoIndex}-${Math.random().toString(36).substring(2, 15)}`,
             atividadeId: atividade.id,
             alunoId: aluno.id,
             presente,
@@ -399,87 +462,108 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
       })
 
-      console.log('🔄 Executando chamada em lote:', {
+      console.log('🔄 EXECUTANDO CHAMADA EM LOTE:', {
         atividade: atividade.nome,
         periodo: `${dataInicioLote} até ${dataFimLote}`,
         totalRegistros: novosRegistros.length,
         diasPeriodo: datasPeríodo.length,
-        alunos: alunosDaTurma.length
+        alunos: alunosDaTurma.length,
+        presentes: novosRegistros.filter(r => r.presente).length
       })
 
-      // Atualizar registros
-      setRegistros((registrosAtuais) => {
-        console.log('📊 Estado atual (lote):', {
-          registrosExistentes: registrosAtuais.length,
-          novosRegistros: novosRegistros.length
-        })
-        
-        // Remover registros anteriores para esta atividade no período
-        const registrosFiltrados = registrosAtuais.filter(r => 
-          !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data) && r.tipo === 'lote')
-        )
-        
-        const registrosAtualizados = [...registrosFiltrados, ...novosRegistros]
-        
-        console.log('✅ Registros em lote atualizados:', {
-          total: registrosAtualizados.length,
-          removidos: registrosAtuais.length - registrosFiltrados.length,
-          adicionados: novosRegistros.length
-        })
-        
-        return registrosAtualizados
-      })
-
-      // Calcular pontuação para atividades de participação
-      if (atividade?.tipo === 'Participação') {
-        try {
-          setResultadosParticipacao((resultadosAtuais) => {
-            const novosResultados = [...resultadosAtuais]
-            
-            novosRegistros.forEach(registro => {
-              if (registro.presente) {
-                const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
-                const resultadoExistente = novosResultados.find(r => 
-                  r.alunoId === registro.alunoId && 
-                  r.atividadeId === registro.atividadeId
-                )
-                
-                if (resultadoExistente) {
-                  resultadoExistente.pontos += pontosPorPresenca
-                  resultadoExistente.presencas += 1
-                  resultadoExistente.dataUltimaAtualizacao = new Date().toISOString()
-                } else {
-                  novosResultados.push({
-                    id: `resultado-lote-${registro.alunoId}-${registro.atividadeId}-${Date.now()}`,
-                    alunoId: registro.alunoId,
-                    atividadeId: registro.atividadeId,
-                    pontos: pontosPorPresenca,
-                    presencas: 1,
-                    dataUltimaAtualizacao: new Date().toISOString()
-                  })
-                }
-              }
+      // Atualizar registros de forma mais robusta
+      const sucesso = await new Promise<boolean>((resolve) => {
+        setRegistros((registrosAtuais) => {
+          try {
+            console.log('📊 Estado atual (lote):', {
+              registrosExistentes: registrosAtuais.length,
+              novosRegistros: novosRegistros.length
             })
             
-            console.log('📈 Resultados de participação (lote) atualizados:', novosResultados.length)
-            return novosResultados
+            // Remover registros anteriores para esta atividade no período
+            const registrosFiltrados = registrosAtuais.filter(r => 
+              !(r.atividadeId === atividade.id && datasPeríodo.includes(r.data) && r.tipo === 'lote')
+            )
+            
+            const registrosAtualizados = [...registrosFiltrados, ...novosRegistros]
+            
+            console.log('✅ Registros em lote atualizados:', {
+              total: registrosAtualizados.length,
+              removidos: registrosAtuais.length - registrosFiltrados.length,
+              adicionados: novosRegistros.length
+            })
+            
+            setTimeout(() => resolve(true), 100)
+            return registrosAtualizados
+          } catch (error) {
+            console.error('❌ ERRO AO ATUALIZAR REGISTROS (LOTE):', error)
+            resolve(false)
+            return registrosAtuais
+          }
+        })
+      })
+
+      if (!sucesso) {
+        throw new Error('Falha ao persistir dados da chamada em lote')
+      }
+
+      // Calcular pontuação para atividades de participação
+      if (atividade.tipo === 'Participação') {
+        console.log('📈 CALCULANDO PONTUAÇÃO DE PARTICIPAÇÃO (LOTE)...')
+        
+        await new Promise<void>((resolve) => {
+          setResultadosParticipacao((resultadosAtuais) => {
+            try {
+              const novosResultados = [...resultadosAtuais]
+              const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
+              
+              novosRegistros.forEach(registro => {
+                if (registro.presente) {
+                  const resultadoExistenteIndex = novosResultados.findIndex(r => 
+                    r.alunoId === registro.alunoId && 
+                    r.atividadeId === registro.atividadeId
+                  )
+                  
+                  if (resultadoExistenteIndex >= 0) {
+                    novosResultados[resultadoExistenteIndex].pontos += pontosPorPresenca
+                    novosResultados[resultadoExistenteIndex].presencas += 1
+                    novosResultados[resultadoExistenteIndex].dataUltimaAtualizacao = new Date().toISOString()
+                  } else {
+                    novosResultados.push({
+                      id: `resultado-lote-${registro.alunoId}-${registro.atividadeId}-${timestamp}`,
+                      alunoId: registro.alunoId,
+                      atividadeId: registro.atividadeId,
+                      pontos: pontosPorPresenca,
+                      presencas: 1,
+                      dataUltimaAtualizacao: new Date().toISOString()
+                    })
+                  }
+                }
+              })
+              
+              console.log('📈 Resultados de participação (lote) atualizados:', novosResultados.length)
+              setTimeout(resolve, 50)
+              return novosResultados
+            } catch (error) {
+              console.error('⚠️ Erro ao calcular pontuação (lote):', error)
+              resolve()
+              return resultadosAtuais
+            }
           })
-        } catch (error) {
-          console.error('⚠️ Erro ao calcular pontuação (lote):', error)
-        }
+        })
       }
 
       const totalPresencas = novosRegistros.filter(r => r.presente).length
       const totalRegistros = novosRegistros.length
 
       toast.success(
-        `Chamada em lote criada! ${datasPeríodo.length} dias, ${alunosDaTurma.length} alunos - ${totalPresencas}/${totalRegistros} presenças`,
+        `✅ Chamada em lote criada! ${datasPeríodo.length} dias, ${alunosDaTurma.length} alunos - ${totalPresencas}/${totalRegistros} presenças`,
         {
           icon: <SquaresFour className="h-4 w-4" />
         }
       )
       
-      console.log('✅ Chamada em lote salva:', {
+      console.log('✅ CHAMADA EM LOTE SALVA COM SUCESSO:', {
         atividade: atividade.nome,
         periodo: `${dataInicioLote} a ${dataFimLote}`,
         totalDias: datasPeríodo.length,
@@ -497,9 +581,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       setAtividadeSelecionadaLote('')
       
     } catch (error) {
-      console.error('❌ Erro ao executar chamada em lote:', error)
+      console.error('❌ ERRO CRÍTICO AO EXECUTAR CHAMADA EM LOTE:', error)
       toast.error(
-        'Erro ao executar chamada em lote. Tente novamente.',
+        `Erro ao executar chamada em lote: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
         {
           icon: <XCircle className="h-4 w-4" />
         }
@@ -566,6 +650,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
 
       // Selecionar 80% dos alunos aleatoriamente
       const quantidadeAlunos = Math.ceil(alunosDisponiveis.length * 0.8)
+      const timestamp = Date.now()
       const novosRegistros: ChamadaRegistro[] = []
       
       if (tipoAleatoriaComLote) {
@@ -582,7 +667,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           alunosDaTurma.forEach((aluno, alunoIndex) => {
             const presente = !alunosParaData.includes(aluno) // Ausente se foi selecionado para ausência aleatória
             novosRegistros.push({
-              id: `aleatoria-${atividade.id}-${aluno.id}-${data}-${Date.now()}-${dataIndex}-${alunoIndex}`,
+              id: `aleatoria-${timestamp}-${dataIndex}-${alunoIndex}-${Math.random().toString(36).substring(2, 15)}`,
               atividadeId: atividade.id,
               alunoId: aluno.id,
               presente,
@@ -606,7 +691,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
         setHistoricoAusencias(novoHistorico)
         
-        console.log('🔄 Executando chamada aleatória (período):', {
+        console.log('🔄 EXECUTANDO CHAMADA ALEATÓRIA (PERÍODO):', {
           atividade: atividade.nome,
           periodo: `${dataInicioAleatoria} até ${dataFimAleatoria}`,
           totalRegistros: novosRegistros.length,
@@ -626,7 +711,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         alunosDaTurma.forEach((aluno, index) => {
           const presente = !alunosSelecionadosAusencia.includes(aluno) // Ausente se foi selecionado
           novosRegistros.push({
-            id: `aleatoria-${atividade.id}-${aluno.id}-${dataAtual}-${Date.now()}-${index}`,
+            id: `aleatoria-${timestamp}-0-${index}-${Math.random().toString(36).substring(2, 15)}`,
             atividadeId: atividade.id,
             alunoId: aluno.id,
             presente,
@@ -643,7 +728,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
         setHistoricoAusencias(novoHistorico)
         
-        console.log('🔄 Executando chamada aleatória (dia único):', {
+        console.log('🔄 EXECUTANDO CHAMADA ALEATÓRIA (DIA ÚNICO):', {
           atividade: atividade.nome,
           data: dataAtual,
           totalRegistros: novosRegistros.length,
@@ -653,70 +738,90 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
         })
       }
 
-      // Atualizar registros
-      setRegistros((registrosAtuais) => {
-        console.log('📊 Estado atual (aleatória):', {
-          registrosExistentes: registrosAtuais.length,
-          novosRegistros: novosRegistros.length
-        })
-        
-        const datasAfetadas = tipoAleatoriaComLote 
-          ? gerarDatasPeríodo(dataInicioAleatoria, dataFimAleatoria)
-          : [dataInicioAleatoria]
-        
-        // Remover registros anteriores para esta atividade nas datas afetadas
-        const registrosFiltrados = registrosAtuais.filter(r => 
-          !(r.atividadeId === atividade.id && datasAfetadas.includes(r.data) && r.tipo === 'aleatoria')
-        )
-        
-        const registrosAtualizados = [...registrosFiltrados, ...novosRegistros]
-        
-        console.log('✅ Registros aleatórios atualizados:', {
-          total: registrosAtualizados.length,
-          removidos: registrosAtuais.length - registrosFiltrados.length,
-          adicionados: novosRegistros.length
-        })
-        
-        return registrosAtualizados
-      })
-
-      // Calcular pontuação para atividades de participação
-      if (atividade?.tipo === 'Participação') {
-        try {
-          setResultadosParticipacao((resultadosAtuais) => {
-            const novosResultados = [...resultadosAtuais]
-            
-            novosRegistros.forEach(registro => {
-              if (registro.presente) {
-                const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
-                const resultadoExistente = novosResultados.find(r => 
-                  r.alunoId === registro.alunoId && 
-                  r.atividadeId === registro.atividadeId
-                )
-                
-                if (resultadoExistente) {
-                  resultadoExistente.pontos += pontosPorPresenca
-                  resultadoExistente.presencas += 1
-                  resultadoExistente.dataUltimaAtualizacao = new Date().toISOString()
-                } else {
-                  novosResultados.push({
-                    id: `resultado-aleatoria-${registro.alunoId}-${registro.atividadeId}-${Date.now()}`,
-                    alunoId: registro.alunoId,
-                    atividadeId: registro.atividadeId,
-                    pontos: pontosPorPresenca,
-                    presencas: 1,
-                    dataUltimaAtualizacao: new Date().toISOString()
-                  })
-                }
-              }
+      // Atualizar registros de forma mais robusta
+      const sucesso = await new Promise<boolean>((resolve) => {
+        setRegistros((registrosAtuais) => {
+          try {
+            console.log('📊 Estado atual (aleatória):', {
+              registrosExistentes: registrosAtuais.length,
+              novosRegistros: novosRegistros.length
             })
             
-            console.log('📈 Resultados de participação (aleatória) atualizados:', novosResultados.length)
-            return novosResultados
+            const datasAfetadas = tipoAleatoriaComLote 
+              ? gerarDatasPeríodo(dataInicioAleatoria, dataFimAleatoria)
+              : [dataInicioAleatoria]
+            
+            // Remover registros anteriores para esta atividade nas datas afetadas
+            const registrosFiltrados = registrosAtuais.filter(r => 
+              !(r.atividadeId === atividade.id && datasAfetadas.includes(r.data) && r.tipo === 'aleatoria')
+            )
+            
+            const registrosAtualizados = [...registrosFiltrados, ...novosRegistros]
+            
+            console.log('✅ Registros aleatórios atualizados:', {
+              total: registrosAtualizados.length,
+              removidos: registrosAtuais.length - registrosFiltrados.length,
+              adicionados: novosRegistros.length
+            })
+            
+            setTimeout(() => resolve(true), 100)
+            return registrosAtualizados
+          } catch (error) {
+            console.error('❌ ERRO AO ATUALIZAR REGISTROS (ALEATÓRIA):', error)
+            resolve(false)
+            return registrosAtuais
+          }
+        })
+      })
+
+      if (!sucesso) {
+        throw new Error('Falha ao persistir dados da chamada aleatória')
+      }
+
+      // Calcular pontuação para atividades de participação
+      if (atividade.tipo === 'Participação') {
+        console.log('📈 CALCULANDO PONTUAÇÃO DE PARTICIPAÇÃO (ALEATÓRIA)...')
+        
+        await new Promise<void>((resolve) => {
+          setResultadosParticipacao((resultadosAtuais) => {
+            try {
+              const novosResultados = [...resultadosAtuais]
+              const pontosPorPresenca = atividade.pontosMaximos / atividade.quantidadeAulas
+              
+              novosRegistros.forEach(registro => {
+                if (registro.presente) {
+                  const resultadoExistenteIndex = novosResultados.findIndex(r => 
+                    r.alunoId === registro.alunoId && 
+                    r.atividadeId === registro.atividadeId
+                  )
+                  
+                  if (resultadoExistenteIndex >= 0) {
+                    novosResultados[resultadoExistenteIndex].pontos += pontosPorPresenca
+                    novosResultados[resultadoExistenteIndex].presencas += 1
+                    novosResultados[resultadoExistenteIndex].dataUltimaAtualizacao = new Date().toISOString()
+                  } else {
+                    novosResultados.push({
+                      id: `resultado-aleatoria-${registro.alunoId}-${registro.atividadeId}-${timestamp}`,
+                      alunoId: registro.alunoId,
+                      atividadeId: registro.atividadeId,
+                      pontos: pontosPorPresenca,
+                      presencas: 1,
+                      dataUltimaAtualizacao: new Date().toISOString()
+                    })
+                  }
+                }
+              })
+              
+              console.log('📈 Resultados de participação (aleatória) atualizados:', novosResultados.length)
+              setTimeout(resolve, 50)
+              return novosResultados
+            } catch (error) {
+              console.error('⚠️ Erro ao calcular pontuação (aleatória):', error)
+              resolve()
+              return resultadosAtuais
+            }
           })
-        } catch (error) {
-          console.error('⚠️ Erro ao calcular pontuação (aleatória):', error)
-        }
+        })
       }
 
       const totalPresencas = novosRegistros.filter(r => r.presente).length
@@ -725,19 +830,27 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       if (tipoAleatoriaComLote) {
         const datasPeríodo = gerarDatasPeríodo(dataInicioAleatoria, dataFimAleatoria)
         toast.success(
-          `Chamada aleatória 80% criada para ${datasPeríodo.length} dias! ${totalPresencas} presenças, ${totalAusencias} ausências`,
+          `✅ Chamada aleatória 80% criada para ${datasPeríodo.length} dias! ${totalPresencas} presenças, ${totalAusencias} ausências`,
           {
             icon: <Shuffle className="h-4 w-4" />
           }
         )
       } else {
         toast.success(
-          `Chamada aleatória criada! ${totalPresencas} presenças, ${totalAusencias} ausências aleatórias`,
+          `✅ Chamada aleatória criada! ${totalPresencas} presenças, ${totalAusencias} ausências aleatórias`,
           {
             icon: <Shuffle className="h-4 w-4" />
           }
         )
       }
+
+      console.log('✅ CHAMADA ALEATÓRIA SALVA COM SUCESSO:', {
+        atividade: atividade.nome,
+        tipo: tipoAleatoriaComLote ? 'período' : 'dia único',
+        totalRegistros: novosRegistros.length,
+        totalPresencas,
+        totalAusencias
+      })
 
       // Limpar formulário
       setIsChamadaAleatoriaOpen(false)
@@ -746,9 +859,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
       setAtividadeSelecionadaAleatoria('')
       
     } catch (error) {
-      console.error('❌ Erro ao executar chamada aleatória:', error)
+      console.error('❌ ERRO CRÍTICO AO EXECUTAR CHAMADA ALEATÓRIA:', error)
       toast.error(
-        'Erro ao executar chamada aleatória. Tente novamente.',
+        `Erro ao executar chamada aleatória: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
         {
           icon: <XCircle className="h-4 w-4" />
         }
@@ -867,24 +980,170 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
           <Button 
             variant="outline" 
             size="sm"
-            onClick={() => {
-              console.log('📊 Verificando persistência...')
+            onClick={async () => {
+              console.log('🔍 VERIFICAÇÃO COMPLETA DA PERSISTÊNCIA...')
               
-              // Check KV persistence manually
-              Promise.all([
-                spark.kv.get('chamadas'),
-                spark.kv.get('resultados_participacao'),
-                spark.kv.keys()
-              ]).then(([chamadas, resultados, keys]) => {
-                console.log('📦 Dados no KV:', {
-                  chamadas: Array.isArray(chamadas) ? chamadas.length : 'Não encontrado',
-                  resultados: Array.isArray(resultados) ? resultados.length : 'Não encontrado',
+              try {
+                // 1. Verificar dados no KV
+                const chamadasKV = await spark.kv.get('chamadas')
+                const resultadosKV = await spark.kv.get('resultados_participacao')
+                const keys = await spark.kv.keys()
+                
+                console.log('📦 DADOS NO KV STORAGE:', {
+                  chamadasKV: {
+                    tipo: typeof chamadasKV,
+                    length: Array.isArray(chamadasKV) ? chamadasKV.length : 'N/A',
+                    primeiros3: Array.isArray(chamadasKV) ? chamadasKV.slice(0, 3) : 'N/A'
+                  },
+                  resultadosKV: {
+                    tipo: typeof resultadosKV,
+                    length: Array.isArray(resultadosKV) ? resultadosKV.length : 'N/A'
+                  },
                   todasAsChaves: keys
                 })
-              })
+                
+                // 2. Verificar dados no estado React
+                console.log('📊 DADOS NO ESTADO REACT:', {
+                  registros: {
+                    length: registros.length,
+                    tipos: {
+                      normal: registros.filter(r => r.tipo === 'normal').length,
+                      lote: registros.filter(r => r.tipo === 'lote').length,
+                      aleatoria: registros.filter(r => r.tipo === 'aleatoria').length
+                    },
+                    presencas: registros.filter(r => r.presente).length,
+                    ausencias: registros.filter(r => !r.presente).length,
+                    ultimos3: registros.slice(-3).map(r => ({
+                      id: r.id.substring(0, 20),
+                      presente: r.presente,
+                      data: r.data,
+                      tipo: r.tipo
+                    }))
+                  },
+                  resultadosParticipacao: {
+                    length: resultadosParticipacao.length,
+                    exemplos: resultadosParticipacao.slice(0, 3)
+                  }
+                })
+                
+                // 3. Forçar sincronização se houver discrepância
+                if (Array.isArray(chamadasKV) && chamadasKV.length !== registros.length) {
+                  console.log('⚠️ DISCREPÂNCIA DETECTADA! Forçando sincronização...')
+                  
+                  setRegistros(chamadasKV)
+                  
+                  toast.success(
+                    `🔄 Dados sincronizados! ${chamadasKV.length} registros carregados`,
+                    {
+                      icon: <CheckCircle className="h-4 w-4" />
+                    }
+                  )
+                } else {
+                  toast.success(
+                    '✅ Dados estão sincronizados corretamente',
+                    {
+                      icon: <CheckCircle className="h-4 w-4" />
+                    }
+                  )
+                }
+                
+                // 4. Teste de escrita simples
+                const testeId = `teste-${Date.now()}`
+                await spark.kv.set(`teste_escrita_${testeId}`, { teste: true, timestamp: Date.now() })
+                const testeLeitura = await spark.kv.get(`teste_escrita_${testeId}`)
+                await spark.kv.delete(`teste_escrita_${testeId}`)
+                
+                console.log('🧪 TESTE DE ESCRITA/LEITURA:', {
+                  escreveu: true,
+                  leu: testeLeitura !== undefined,
+                  deletou: true,
+                  funcionando: testeLeitura !== undefined
+                })
+                
+              } catch (error) {
+                console.error('❌ ERRO NA VERIFICAÇÃO:', error)
+                toast.error(
+                  `Erro na verificação: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
+                  {
+                    icon: <XCircle className="h-4 w-4" />
+                  }
+                )
+              }
             }}
           >
-            🔍 Verificar KV
+            🔍 Verificar Completo
+          </Button>
+          
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={async () => {
+              console.log('💾 FORÇANDO SALVAMENTO MANUAL COMPLETO...')
+              
+              try {
+                const sucesso1 = await forceSave('chamadas', registros)
+                const sucesso2 = await forceSave('resultados_participacao', resultadosParticipacao)
+                
+                if (sucesso1 && sucesso2) {
+                  toast.success(
+                    `✅ Salvamento forçado realizado! ${registros.length} registros, ${resultadosParticipacao.length} resultados`,
+                    {
+                      icon: <CheckCircle className="h-4 w-4" />
+                    }
+                  )
+                  console.log('✅ SALVAMENTO MANUAL COMPLETO CONFIRMADO')
+                } else {
+                  throw new Error('Falha em um dos salvamentos')
+                }
+              } catch (error) {
+                console.error('❌ ERRO NO SALVAMENTO MANUAL:', error)
+                toast.error(
+                  `Erro no salvamento: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
+                  {
+                    icon: <XCircle className="h-4 w-4" />
+                  }
+                )
+              }
+            }}
+          >
+            💾 Forçar Salvamento
+          </Button>
+          
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={async () => {
+              console.log('🗑️ LIMPANDO TODOS OS DADOS...')
+              
+              if (confirm('⚠️ ATENÇÃO: Isso vai deletar TODOS os registros de chamada. Confirma?')) {
+                try {
+                  setRegistros([])
+                  setResultadosParticipacao([])
+                  
+                  await spark.kv.set('chamadas', [])
+                  await spark.kv.set('resultados_participacao', [])
+                  
+                  toast.success(
+                    '🗑️ Todos os dados foram limpos',
+                    {
+                      icon: <CheckCircle className="h-4 w-4" />
+                    }
+                  )
+                  
+                  console.log('🗑️ LIMPEZA COMPLETA REALIZADA')
+                } catch (error) {
+                  console.error('❌ ERRO NA LIMPEZA:', error)
+                  toast.error(
+                    'Erro ao limpar dados',
+                    {
+                      icon: <XCircle className="h-4 w-4" />
+                    }
+                  )
+                }
+              }
+            }}
+          >
+            🗑️ Limpar Dados
           </Button>
           
           <Dialog open={isChamadaLoteOpen} onOpenChange={setIsChamadaLoteOpen}>

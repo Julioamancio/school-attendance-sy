@@ -91,6 +91,30 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
         return atividade && user.turmasVinculadas?.includes(atividade.turmaId)
       })
 
+  // Debug para entender os dados
+  useEffect(() => {
+    console.log('📊 DASHBOARD - DADOS RECEBIDOS:', {
+      chamadas: {
+        tipo: typeof chamadas,
+        length: Array.isArray(chamadas) ? chamadas.length : 'N/A',
+        exemplos: Array.isArray(chamadas) ? chamadas.slice(0, 3).map(c => ({
+          id: c.id?.substring(0, 20),
+          presente: c.presente,
+          data: c.data,
+          tipo: c.tipo,
+          atividade: c.atividadeId
+        })) : 'N/A'
+      },
+      atividades: {
+        length: Array.isArray(atividades) ? atividades.length : 'N/A'
+      },
+      usuario: {
+        role: user.role,
+        turmasVinculadas: user.turmasVinculadas
+      }
+    })
+  }, [chamadas, atividades, user])
+
   // Contar sessões de chamada únicas (contando por atividade + data)
   const contarSessoesChamada = () => {
     const sessoesUnicas = new Set()
@@ -105,8 +129,8 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
     })
     
     // Debug para entender os dados
-    console.log('📊 Contagem de chamadas:', {
-      totalRegistros: safeChamadas.length,
+    console.log('📊 CONTAGEM DE CHAMADAS:', {
+      totalRegistrosBrutos: safeChamadas.length,
       registrosDoUsuario: chamadasDoUsuario.length,
       sessoesUnicas: sessoesUnicas.size,
       exemploRegistros: chamadasDoUsuario.slice(0, 3).map(c => ({
