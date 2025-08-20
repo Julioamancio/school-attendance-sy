@@ -8,8 +8,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Calendar } from '@/components/ui/calendar'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, ClipboardText, Copy, CheckSquare, X } from '@phosphor-icons/react'
+import { format } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
+import { Plus, Pencil, Trash2, ClipboardText, Copy, CheckSquare, CalendarIcon, Users } from '@phosphor-icons/react'
 import { User } from '../../App'
 
 interface AtividadesPageProps {
@@ -19,26 +23,33 @@ interface AtividadesPageProps {
 interface Atividade {
   id: string
   nome: string
-  tipo: 'COMUM' | 'PARTICIPACAO'
-  turma: string
-  etapa: 1 | 2 | 3
-  pontos: number
-  dataInicial?: string
-  dataFinal?: string
-  diasSemana?: string[]
-  aulasPrevisas?: number
+  tipo: 'comum' | 'participacao'
+  pontosTotais: number
+  etapa: number
+  turmaId: string
+  quantidadeAulas?: number
+  diaSemana?: string
+  dataInicio?: string
+  dataFim?: string
 }
 
 interface Turma {
   id: string
   nome: string
-  serie: string
-  turno: string
-  professor?: string
-  ano: number
-  cor: string
+  etapa: number
+  turno: 'matutino' | 'vespertino' | 'noturno'
   totalAlunos: number
 }
+
+const diasSemana = [
+  { value: 'segunda', label: 'Segunda-feira' },
+  { value: 'terca', label: 'Terça-feira' },
+  { value: 'quarta', label: 'Quarta-feira' },
+  { value: 'quinta', label: 'Quinta-feira' },
+  { value: 'sexta', label: 'Sexta-feira' },
+  { value: 'sabado', label: 'Sábado' },
+  { value: 'domingo', label: 'Domingo' }
+]
 
 export function AtividadesPage({ user }: AtividadesPageProps) {
   const [atividades, setAtividades] = useKV<Atividade[]>('atividades', [])
@@ -48,565 +59,603 @@ export function AtividadesPage({ user }: AtividadesPageProps) {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedTurmaId, setSelectedTurmaId] = useState<string>('')
   const [selectedAtividades, setSelectedAtividades] = useState<string[]>([])
-  const [todosSelecionados, setTodosSelecionados] = useState(false)
 
   const [formData, setFormData] = useState({
     nome: '',
-    tipo: 'COMUM' as 'COMUM' | 'PARTICIPACAO',
-    turma: '',
-    etapa: 1 as 1 | 2 | 3,
-    pontos: 10,
-    dataInicial: '',
-    dataFinal: '',
-    diasSemana: [] as string[],
+    tipo: 'comum' as 'comum' | 'participacao',
+    pontosTotais: 0,
+    etapa: 1,
+    turmaId: '',
+    quantidadeAulas: 0,
+    diaSemana: '',
+    dataInicio: null as Date | null,
+    dataFim: null as Date | null
   })
 
   // Filtrar turmas baseado no papel do usuário
-  const turmasDisponiveis = user.role === 'PROFESSOR' 
-    ? turmas.filter(t => user.turmasVinculadas?.includes(t.id))
-    : turmas
+  const turmasDisponiveis = user.role === 'ADM' 
+    ? turmas 
+    : turmas.filter(t => user.turmasVinculadas?.includes(t.id))
 
-  // Filtrar atividades por turma selecionada
-  const atividadesFiltered = atividades
-    .filter(atividade => {
-      const matchesSearch = atividade.nome.toLowerCase().includes(searchTerm.toLowerCase())
-      const matchesTurma = selectedTurmaId === '' || atividade.turma === selectedTurmaId
-      const matchesUser = user.role === 'ADM' || (user.turmasVinculadas?.includes(atividade.turma))
-      return matchesSearch && matchesTurma && matchesUser
-    })
-
-  // Calcular aulas previstas baseado nos dias da semana e período
-  const calcularAulasPrevisas = (dataInicial: string, dataFinal: string, diasSemana: string[]) => {
-    if (!dataInicial || !dataFinal || diasSemana.length === 0) return 0
-    
-    const inicio = new Date(dataInicial)
-    const fim = new Date(dataFinal)
-    let contador = 0
-    
-    for (let data = new Date(inicio); data <= fim; data.setDate(data.getDate() + 1)) {
-      const diaSemana = data.getDay()
-      const nomesDias = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
-      if (diasSemana.includes(nomesDias[diaSemana])) {
-        contador++
-      }
-    }
-    
-    return contador
-  }
+  // Filtrar atividades baseado na turma selecionada e busca
+  const atividadesExibidas = atividades.filter(atividade => {
+    const matchesTurma = !selectedTurmaId || atividade.turmaId === selectedTurmaId
+    const matchesSearch = !searchTerm || atividade.nome.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesUserRole = user.role === 'ADM' || user.turmasVinculadas?.includes(atividade.turmaId)
+    return matchesTurma && matchesSearch && matchesUserRole
+  })
 
   const resetForm = () => {
     setFormData({
       nome: '',
-      tipo: 'COMUM',
-      turma: selectedTurmaId || '',
+      tipo: 'comum',
+      pontosTotais: 0,
       etapa: 1,
-      pontos: 10,
-      dataInicial: '',
-      dataFinal: '',
-      diasSemana: [],
+      turmaId: '',
+      quantidadeAulas: 0,
+      diaSemana: '',
+      dataInicio: null,
+      dataFim: null
     })
     setEditingAtividade(null)
   }
 
+  const calcularQuantidadeAulas = (dataInicio: Date, dataFim: Date, diaSemana: string) => {
+    if (!dataInicio || !dataFim || !diaSemana) return 0
+
+    const diasMap: Record<string, number> = {
+      'domingo': 0, 'segunda': 1, 'terca': 2, 'quarta': 3,
+      'quinta': 4, 'sexta': 5, 'sabado': 6
+    }
+
+    const diaNumero = diasMap[diaSemana]
+    let contador = 0
+    const dataAtual = new Date(dataInicio)
+
+    while (dataAtual <= dataFim) {
+      if (dataAtual.getDay() === diaNumero) {
+        contador++
+      }
+      dataAtual.setDate(dataAtual.getDate() + 1)
+    }
+
+    return contador
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-
-    if (!formData.nome || !formData.turma) {
-      toast.error('Preencha todos os campos obrigatórios')
+    
+    if (!formData.nome.trim() || !formData.turmaId || formData.pontosTotais <= 0) {
+      toast.error('Nome, turma e pontos são obrigatórios')
       return
     }
 
-    if (formData.tipo === 'PARTICIPACAO' && (!formData.dataInicial || !formData.dataFinal || formData.diasSemana.length === 0)) {
-      toast.error('Para atividades de participação, defina o período e dias da semana')
-      return
+    // Validações para atividade de participação
+    if (formData.tipo === 'participacao') {
+      if (!formData.dataInicio || !formData.dataFim || !formData.diaSemana) {
+        toast.error('Para atividades de participação, data inicial, final e dia da semana são obrigatórios')
+        return
+      }
+
+      const aulas = calcularQuantidadeAulas(formData.dataInicio, formData.dataFim, formData.diaSemana)
+      formData.quantidadeAulas = aulas
     }
 
     try {
-      const aulasPrevisas = formData.tipo === 'PARTICIPACAO' 
-        ? calcularAulasPrevisas(formData.dataInicial, formData.dataFinal, formData.diasSemana)
-        : undefined
+      const atividadeData = {
+        ...formData,
+        dataInicio: formData.dataInicio ? format(formData.dataInicio, 'yyyy-MM-dd') : undefined,
+        dataFim: formData.dataFim ? format(formData.dataFim, 'yyyy-MM-dd') : undefined
+      }
 
       if (editingAtividade) {
-        // Editar atividade existente
-        setAtividades(current => 
-          current.map(atividade => 
-            atividade.id === editingAtividade.id 
-              ? {
-                  ...atividade,
-                  nome: formData.nome,
-                  tipo: formData.tipo,
-                  turma: formData.turma,
-                  etapa: formData.etapa,
-                  pontos: formData.pontos,
-                  dataInicial: formData.dataInicial || undefined,
-                  dataFinal: formData.dataFinal || undefined,
-                  diasSemana: formData.diasSemana.length > 0 ? formData.diasSemana : undefined,
-                  aulasPrevisas
-                }
-              : atividade
-          )
-        )
+        // Atualizar atividade existente
+        await setAtividades(prev => prev.map(atividade => 
+          atividade.id === editingAtividade.id 
+            ? { ...atividade, ...atividadeData }
+            : atividade
+        ))
         toast.success('Atividade atualizada com sucesso!')
       } else {
         // Criar nova atividade
         const novaAtividade: Atividade = {
           id: Date.now().toString(),
-          nome: formData.nome,
-          tipo: formData.tipo,
-          turma: formData.turma,
-          etapa: formData.etapa,
-          pontos: formData.pontos,
-          dataInicial: formData.dataInicial || undefined,
-          dataFinal: formData.dataFinal || undefined,
-          diasSemana: formData.diasSemana.length > 0 ? formData.diasSemana : undefined,
-          aulasPrevisas
+          ...atividadeData
         }
-
-        setAtividades(current => [...current, novaAtividade])
+        
+        await setAtividades(prev => [...prev, novaAtividade])
         toast.success('Atividade criada com sucesso!')
       }
-
+      
       setIsDialogOpen(false)
       resetForm()
     } catch (error) {
-      console.error('Erro ao salvar atividade:', error)
       toast.error('Erro ao salvar atividade')
     }
   }
 
   const handleEdit = (atividade: Atividade) => {
+    setEditingAtividade(atividade)
     setFormData({
       nome: atividade.nome,
       tipo: atividade.tipo,
-      turma: atividade.turma,
+      pontosTotais: atividade.pontosTotais,
       etapa: atividade.etapa,
-      pontos: atividade.pontos,
-      dataInicial: atividade.dataInicial || '',
-      dataFinal: atividade.dataFinal || '',
-      diasSemana: atividade.diasSemana || [],
+      turmaId: atividade.turmaId,
+      quantidadeAulas: atividade.quantidadeAulas || 0,
+      diaSemana: atividade.diaSemana || '',
+      dataInicio: atividade.dataInicio ? new Date(atividade.dataInicio) : null,
+      dataFim: atividade.dataFim ? new Date(atividade.dataFim) : null
     })
-    setEditingAtividade(atividade)
     setIsDialogOpen(true)
   }
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir esta atividade?')) {
-      setAtividades(current => current.filter(a => a.id !== id))
+  const handleDelete = async (atividadeId: string) => {
+    try {
+      await setAtividades(prev => prev.filter(atividade => atividade.id !== atividadeId))
       toast.success('Atividade excluída com sucesso!')
-    }
-  }
-
-  const handleDuplicate = (atividade: Atividade) => {
-    const novaAtividade: Atividade = {
-      ...atividade,
-      id: Date.now().toString(),
-      nome: `${atividade.nome} (Cópia)`
-    }
-    setAtividades(current => [...current, novaAtividade])
-    toast.success('Atividade duplicada com sucesso!')
-  }
-
-  const handleSelecionarTodos = () => {
-    const novoEstado = !todosSelecionados
-    setTodosSelecionados(novoEstado)
-    
-    if (novoEstado) {
-      setSelectedAtividades(atividadesFiltered.map(a => a.id))
-    } else {
-      setSelectedAtividades([])
-    }
-  }
-
-  const handleSelecionarAtividade = (atividadeId: string, selected: boolean) => {
-    if (selected) {
-      setSelectedAtividades(prev => [...prev, atividadeId])
-    } else {
       setSelectedAtividades(prev => prev.filter(id => id !== atividadeId))
-      setTodosSelecionados(false)
+    } catch (error) {
+      toast.error('Erro ao excluir atividade')
     }
   }
 
-  const handleDeletarSelecionadas = async () => {
+  const handleDuplicate = async (atividade: Atividade) => {
+    try {
+      const novaAtividade: Atividade = {
+        ...atividade,
+        id: Date.now().toString(),
+        nome: `${atividade.nome} (Cópia)`
+      }
+      
+      await setAtividades(prev => [...prev, novaAtividade])
+      toast.success('Atividade duplicada com sucesso!')
+    } catch (error) {
+      toast.error('Erro ao duplicar atividade')
+    }
+  }
+
+  const handleSelectAtividade = (atividadeId: string) => {
+    setSelectedAtividades(prev => 
+      prev.includes(atividadeId)
+        ? prev.filter(id => id !== atividadeId)
+        : [...prev, atividadeId]
+    )
+  }
+
+  const handleSelectAll = () => {
+    if (selectedAtividades.length === atividadesExibidas.length) {
+      setSelectedAtividades([])
+    } else {
+      setSelectedAtividades(atividadesExibidas.map(a => a.id))
+    }
+  }
+
+  const handleDeleteSelected = async () => {
     if (selectedAtividades.length === 0) {
-      toast.error('Nenhuma atividade selecionada')
+      toast.error('Selecione pelo menos uma atividade')
       return
     }
 
-    if (confirm(`Tem certeza que deseja excluir ${selectedAtividades.length} atividade(s)?`)) {
-      setAtividades(current => current.filter(a => !selectedAtividades.includes(a.id)))
+    try {
+      await setAtividades(prev => prev.filter(atividade => !selectedAtividades.includes(atividade.id)))
+      toast.success(`${selectedAtividades.length} atividades excluídas com sucesso!`)
       setSelectedAtividades([])
-      setTodosSelecionados(false)
-      toast.success(`${selectedAtividades.length} atividade(s) excluída(s) com sucesso!`)
+    } catch (error) {
+      toast.error('Erro ao excluir atividades')
     }
   }
 
-  const turmaInfo = turmas.find(t => t.id === selectedTurmaId)
+  const getTurmaInfo = (turmaId: string) => {
+    const turma = turmas.find(t => t.id === turmaId)
+    return turma ? `${turma.nome} - ${turma.etapa}ª Etapa` : 'Turma não encontrada'
+  }
+
+  const getTipoBadgeVariant = (tipo: string) => {
+    return tipo === 'comum' ? 'default' : 'secondary'
+  }
 
   return (
     <div className="space-y-6">
+      {/* Cabeçalho */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Atividades</h1>
-          <p className="text-muted-foreground">Gerencie as atividades e avaliações das turmas</p>
+          <h1 className="text-3xl font-bold">Atividades</h1>
+          <p className="text-muted-foreground">
+            Gerencie as atividades do sistema
+          </p>
         </div>
         
-        <div className="flex items-center gap-2">
-          {selectedAtividades.length > 0 && (
-            <Button
-              variant="destructive"
-              onClick={handleDeletarSelecionadas}
-              className="gap-2"
-            >
-              <Trash2 size={16} />
-              Deletar Selecionadas ({selectedAtividades.length})
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Plus className="w-4 h-4 mr-2" />
+              Nova Atividade
             </Button>
-          )}
-          
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button onClick={resetForm} className="gap-2">
-                <Plus size={16} />
-                Nova Atividade
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>
-                  {editingAtividade ? 'Editar Atividade' : 'Nova Atividade'}
-                </DialogTitle>
-              </DialogHeader>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>
+                {editingAtividade ? 'Editar Atividade' : 'Nova Atividade'}
+              </DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="nome">Nome da Atividade *</Label>
+                  <Input
+                    id="nome"
+                    value={formData.nome}
+                    onChange={(e) => setFormData(prev => ({ ...prev, nome: e.target.value }))}
+                    placeholder="Digite o nome da atividade"
+                    required
+                  />
+                </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="nome">Nome da Atividade *</Label>
-                    <Input
-                      id="nome"
-                      value={formData.nome}
-                      onChange={(e) => setFormData(prev => ({ ...prev, nome: e.target.value }))}
-                      placeholder="Ex: Prova de Matemática"
-                      required
-                    />
-                  </div>
+                <div>
+                  <Label htmlFor="tipo">Tipo *</Label>
+                  <Select 
+                    value={formData.tipo} 
+                    onValueChange={(value: 'comum' | 'participacao') => 
+                      setFormData(prev => ({ ...prev, tipo: value }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione o tipo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="comum">Atividade Comum</SelectItem>
+                      <SelectItem value="participacao">Atividade de Participação</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="tipo">Tipo *</Label>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <Label htmlFor="pontosTotais">Pontos Totais *</Label>
+                  <Input
+                    id="pontosTotais"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={formData.pontosTotais}
+                    onChange={(e) => setFormData(prev => ({ ...prev, pontosTotais: parseFloat(e.target.value) || 0 }))}
+                    placeholder="0"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="etapa">Etapa *</Label>
+                  <Select 
+                    value={formData.etapa.toString()} 
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, etapa: parseInt(value) }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione a etapa" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1ª Etapa</SelectItem>
+                      <SelectItem value="2">2ª Etapa</SelectItem>
+                      <SelectItem value="3">3ª Etapa</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="turmaId">Turma *</Label>
+                  <Select 
+                    value={formData.turmaId} 
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, turmaId: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione a turma" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {turmasDisponiveis.map(turma => (
+                        <SelectItem key={turma.id} value={turma.id}>
+                          {turma.nome} - {turma.etapa}ª Etapa
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {formData.tipo === 'participacao' && (
+                <div className="border rounded-lg p-4 space-y-4">
+                  <h4 className="font-medium">Configurações de Participação</h4>
+                  
+                  <div>
+                    <Label htmlFor="diaSemana">Dia da Semana *</Label>
                     <Select 
-                      value={formData.tipo} 
-                      onValueChange={(value: 'COMUM' | 'PARTICIPACAO') => 
-                        setFormData(prev => ({ ...prev, tipo: value }))
-                      }
+                      value={formData.diaSemana} 
+                      onValueChange={(value) => {
+                        setFormData(prev => ({ ...prev, diaSemana: value }))
+                        // Recalcular aulas quando dia da semana mudar
+                        if (formData.dataInicio && formData.dataFim) {
+                          const aulas = calcularQuantidadeAulas(formData.dataInicio, formData.dataFim, value)
+                          setFormData(prev => ({ ...prev, quantidadeAulas: aulas }))
+                        }
+                      }}
                     >
                       <SelectTrigger>
-                        <SelectValue />
+                        <SelectValue placeholder="Selecione o dia" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="COMUM">Atividade Comum</SelectItem>
-                        <SelectItem value="PARTICIPACAO">Atividade de Participação</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="turma">Turma *</Label>
-                    <Select 
-                      value={formData.turma} 
-                      onValueChange={(value) => setFormData(prev => ({ ...prev, turma: value }))}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione uma turma" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {turmasDisponiveis.map((turma) => (
-                          <SelectItem key={turma.id} value={turma.id}>
-                            {turma.nome} - {turma.serie} ({turma.turno})
+                        {diasSemana.map(dia => (
+                          <SelectItem key={dia.value} value={dia.value}>
+                            {dia.label}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="etapa">Etapa *</Label>
-                    <Select 
-                      value={formData.etapa.toString()} 
-                      onValueChange={(value) => setFormData(prev => ({ ...prev, etapa: Number(value) as 1 | 2 | 3 }))}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="1">Etapa 1</SelectItem>
-                        <SelectItem value="2">Etapa 2</SelectItem>
-                        <SelectItem value="3">Etapa 3</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Data Inicial *</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button variant="outline" className="w-full justify-start">
+                            <CalendarIcon className="w-4 h-4 mr-2" />
+                            {formData.dataInicio ? format(formData.dataInicio, "dd/MM/yyyy", { locale: ptBR }) : "Selecionar data"}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent>
+                          <Calendar
+                            mode="single"
+                            selected={formData.dataInicio}
+                            onSelect={(date) => {
+                              setFormData(prev => ({ ...prev, dataInicio: date }))
+                              // Recalcular aulas quando data inicial mudar
+                              if (date && formData.dataFim && formData.diaSemana) {
+                                const aulas = calcularQuantidadeAulas(date, formData.dataFim, formData.diaSemana)
+                                setFormData(prev => ({ ...prev, quantidadeAulas: aulas }))
+                              }
+                            }}
+                            locale={ptBR}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    <div>
+                      <Label>Data Final *</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button variant="outline" className="w-full justify-start">
+                            <CalendarIcon className="w-4 h-4 mr-2" />
+                            {formData.dataFim ? format(formData.dataFim, "dd/MM/yyyy", { locale: ptBR }) : "Selecionar data"}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent>
+                          <Calendar
+                            mode="single"
+                            selected={formData.dataFim}
+                            onSelect={(date) => {
+                              setFormData(prev => ({ ...prev, dataFim: date }))
+                              // Recalcular aulas quando data final mudar
+                              if (formData.dataInicio && date && formData.diaSemana) {
+                                const aulas = calcularQuantidadeAulas(formData.dataInicio, date, formData.diaSemana)
+                                setFormData(prev => ({ ...prev, quantidadeAulas: aulas }))
+                              }
+                            }}
+                            locale={ptBR}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="pontos">Pontos Totais *</Label>
+                  <div>
+                    <Label>Quantidade de Aulas Calculada</Label>
                     <Input
-                      id="pontos"
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={formData.pontos}
-                      onChange={(e) => setFormData(prev => ({ ...prev, pontos: Number(e.target.value) }))}
-                      required
+                      value={formData.quantidadeAulas}
+                      readOnly
+                      className="bg-muted"
                     />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Calculado automaticamente baseado nas datas e dia da semana
+                    </p>
                   </div>
                 </div>
+              )}
 
-                {formData.tipo === 'PARTICIPACAO' && (
-                  <div className="space-y-4 border-t pt-4">
-                    <h3 className="text-lg font-medium">Configurações de Participação</h3>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="dataInicial">Data Inicial *</Label>
-                        <Input
-                          id="dataInicial"
-                          type="date"
-                          value={formData.dataInicial}
-                          onChange={(e) => setFormData(prev => ({ ...prev, dataInicial: e.target.value }))}
-                          required
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="dataFinal">Data Final *</Label>
-                        <Input
-                          id="dataFinal"
-                          type="date"
-                          value={formData.dataFinal}
-                          onChange={(e) => setFormData(prev => ({ ...prev, dataFinal: e.target.value }))}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label>Dias da Semana *</Label>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        {['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'].map((dia) => (
-                          <div key={dia} className="flex items-center space-x-2">
-                            <Checkbox
-                              id={dia}
-                              checked={formData.diasSemana.includes(dia)}
-                              onCheckedChange={(checked) => {
-                                if (checked) {
-                                  setFormData(prev => ({
-                                    ...prev,
-                                    diasSemana: [...prev.diasSemana, dia]
-                                  }))
-                                } else {
-                                  setFormData(prev => ({
-                                    ...prev,
-                                    diasSemana: prev.diasSemana.filter(d => d !== dia)
-                                  }))
-                                }
-                              }}
-                            />
-                            <Label htmlFor={dia} className="text-sm capitalize">
-                              {dia}
-                            </Label>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {formData.dataInicial && formData.dataFinal && formData.diasSemana.length > 0 && (
-                      <div className="bg-muted/50 p-3 rounded-lg">
-                        <p className="text-sm text-muted-foreground">
-                          <strong>Aulas previstas:</strong> {calcularAulasPrevisas(formData.dataInicial, formData.dataFinal, formData.diasSemana)} aulas
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex gap-2 pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsDialogOpen(false)}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button type="submit">
-                    {editingAtividade ? 'Salvar Alterações' : 'Criar Atividade'}
-                  </Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
+              <div className="flex gap-2 pt-4">
+                <Button type="submit" className="flex-1">
+                  {editingAtividade ? 'Atualizar' : 'Criar'}
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setIsDialogOpen(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {/* Filtros */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="search">Pesquisar Atividades</Label>
-              <Input
-                id="search"
-                placeholder="Digite o nome da atividade..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
+      <div className="flex gap-4">
+        <div className="flex-1">
+          <Input
+            placeholder="Buscar atividades..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div className="w-64">
+          <Select value={selectedTurmaId} onValueChange={setSelectedTurmaId}>
+            <SelectTrigger>
+              <SelectValue placeholder="Todas as turmas" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">Todas as turmas</SelectItem>
+              {turmasDisponiveis.map(turma => (
+                <SelectItem key={turma.id} value={turma.id}>
+                  {turma.nome} - {turma.etapa}ª Etapa
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="turma-filter">Filtrar por Turma</Label>
-              <Select value={selectedTurmaId} onValueChange={setSelectedTurmaId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Todas as turmas" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Todas as turmas</SelectItem>
-                  {turmasDisponiveis.map((turma) => (
-                    <SelectItem key={turma.id} value={turma.id}>
-                      {turma.nome} - {turma.serie}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {selectedTurmaId && turmaInfo && (
-            <div className="mt-4 p-3 bg-muted/50 rounded-lg">
-              <p className="text-sm">
-                <strong>Turma selecionada:</strong> {turmaInfo.nome} - {turmaInfo.serie} ({turmaInfo.turno}) 
-                • <strong>{turmaInfo.totalAlunos}</strong> alunos
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Lista de Atividades */}
-      {atividadesFiltered.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <ClipboardText className="w-5 h-5" />
-                Atividades {selectedTurmaId && turmaInfo && `- ${turmaInfo.nome}`} ({atividadesFiltered.length})
-              </CardTitle>
+      {/* Mostrar atividades apenas se uma turma for selecionada */}
+      {selectedTurmaId ? (
+        <>
+          {/* Controles de seleção */}
+          {atividadesExibidas.length > 0 && (
+            <div className="flex items-center gap-4 p-4 bg-muted rounded-lg">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  checked={selectedAtividades.length === atividadesExibidas.length && atividadesExibidas.length > 0}
+                  onCheckedChange={handleSelectAll}
+                />
+                <span className="text-sm">
+                  Selecionar todas ({selectedAtividades.length}/{atividadesExibidas.length})
+                </span>
+              </div>
               
-              {atividadesFiltered.length > 0 && (
-                <Button
-                  variant="outline"
+              {selectedAtividades.length > 0 && (
+                <Button 
+                  variant="destructive" 
                   size="sm"
-                  onClick={handleSelecionarTodos}
-                  className="gap-2"
+                  onClick={handleDeleteSelected}
                 >
-                  {todosSelecionados ? <X size={16} /> : <CheckSquare size={16} />}
-                  {todosSelecionados ? 'Desmarcar Todos' : 'Selecionar Todos'}
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Excluir Selecionadas ({selectedAtividades.length})
                 </Button>
               )}
             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {atividadesFiltered.map((atividade) => {
-                const turma = turmas.find(t => t.id === atividade.turma)
-                const isSelected = selectedAtividades.includes(atividade.id)
-                
-                return (
-                  <div
-                    key={atividade.id}
-                    className={`flex items-center justify-between p-4 border rounded-lg transition-colors ${
-                      isSelected ? 'bg-muted/50 border-primary' : 'hover:bg-muted/25'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        checked={isSelected}
-                        onCheckedChange={(checked) => 
-                          handleSelecionarAtividade(atividade.id, checked as boolean)
-                        }
-                      />
-                      
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h3 className="font-medium">{atividade.nome}</h3>
-                          <Badge variant={atividade.tipo === 'PARTICIPACAO' ? 'default' : 'secondary'}>
-                            {atividade.tipo === 'PARTICIPACAO' ? 'Participação' : 'Comum'}
-                          </Badge>
-                          <Badge variant="outline">Etapa {atividade.etapa}</Badge>
-                        </div>
-                        <div className="text-sm text-muted-foreground space-y-1">
-                          <p><strong>Turma:</strong> {turma?.nome || 'Turma não encontrada'}</p>
-                          <p><strong>Pontos:</strong> {atividade.pontos}</p>
-                          {atividade.tipo === 'PARTICIPACAO' && atividade.aulasPrevisas && (
-                            <p><strong>Aulas previstas:</strong> {atividade.aulasPrevisas}</p>
-                          )}
-                          {atividade.dataInicial && atividade.dataFinal && (
-                            <p>
-                              <strong>Período:</strong> {new Date(atividade.dataInicial).toLocaleDateString('pt-BR')} até {new Date(atividade.dataFinal).toLocaleDateString('pt-BR')}
-                            </p>
-                          )}
-                        </div>
+          )}
+
+          {/* Lista de atividades */}
+          {atividadesExibidas.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {atividadesExibidas.map((atividade) => (
+                <Card key={atividade.id} className="hover:shadow-md transition-shadow">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          checked={selectedAtividades.includes(atividade.id)}
+                          onCheckedChange={() => handleSelectAtividade(atividade.id)}
+                        />
+                        <CardTitle className="text-lg flex items-center gap-2">
+                          <ClipboardText className="w-5 h-5" />
+                          {atividade.nome}
+                        </CardTitle>
+                      </div>
+                      <div className="flex gap-1">
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => handleDuplicate(atividade)}
+                          title="Duplicar atividade"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => handleEdit(atividade)}
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => handleDelete(atividade.id)}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDuplicate(atividade)}
-                        className="gap-2"
-                      >
-                        <Copy size={16} />
-                        Duplicar
-                      </Button>
-                      
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEdit(atividade)}
-                        className="gap-2"
-                      >
-                        <Pencil size={16} />
-                        Editar
-                      </Button>
-                      
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDelete(atividade.id)}
-                        className="gap-2 text-destructive hover:text-destructive"
-                      >
-                        <Trash2 size={16} />
-                        Deletar
-                      </Button>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">Tipo:</span>
+                      <Badge variant={getTipoBadgeVariant(atividade.tipo)}>
+                        {atividade.tipo === 'comum' ? 'Comum' : 'Participação'}
+                      </Badge>
                     </div>
-                  </div>
-                )
-              })}
+                    
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">Etapa:</span>
+                      <Badge variant="outline">{atividade.etapa}ª Etapa</Badge>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">Pontos:</span>
+                      <span className="font-medium">{atividade.pontosTotais}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">Turma:</span>
+                      <span className="text-sm font-medium">
+                        {turmas.find(t => t.id === atividade.turmaId)?.nome}
+                      </span>
+                    </div>
+
+                    {atividade.tipo === 'participacao' && (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-muted-foreground">Aulas:</span>
+                          <span className="font-medium">{atividade.quantidadeAulas}</span>
+                        </div>
+                        
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-muted-foreground">Dia:</span>
+                          <span className="text-sm">
+                            {diasSemana.find(d => d.value === atividade.diaSemana)?.label}
+                          </span>
+                        </div>
+
+                        {atividade.dataInicio && atividade.dataFim && (
+                          <div className="pt-2 border-t">
+                            <p className="text-xs text-muted-foreground">
+                              {format(new Date(atividade.dataInicio), "dd/MM/yyyy", { locale: ptBR })} até {format(new Date(atividade.dataFim), "dd/MM/yyyy", { locale: ptBR })}
+                            </p>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
             </div>
-          </CardContent>
-        </Card>
+          ) : (
+            <Card>
+              <CardContent className="text-center py-8">
+                <ClipboardText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                <h3 className="text-lg font-medium mb-2">Nenhuma atividade encontrada</h3>
+                <p className="text-muted-foreground mb-4">
+                  {searchTerm ? 'Nenhuma atividade corresponde aos critérios de busca.' : 'Esta turma não possui atividades cadastradas.'}
+                </p>
+                {!searchTerm && (
+                  <Button onClick={() => setIsDialogOpen(true)}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    Criar primeira atividade
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </>
       ) : (
         <Card>
           <CardContent className="text-center py-12">
-            <ClipboardText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-medium mb-2">
-              {selectedTurmaId ? 'Nenhuma atividade encontrada' : 'Selecione uma turma'}
-            </h3>
-            <p className="text-muted-foreground mb-4">
-              {selectedTurmaId 
-                ? 'Esta turma não possui atividades cadastradas ou nenhuma corresponde ao filtro aplicado'
-                : 'Escolha uma turma para visualizar suas atividades'
-              }
+            <Users className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-xl font-medium mb-2">Selecione uma turma</h3>
+            <p className="text-muted-foreground">
+              Escolha uma turma no filtro acima para visualizar e gerenciar as atividades.
             </p>
-            <Button onClick={() => { resetForm(); setIsDialogOpen(true); }} className="gap-2">
-              <Plus size={16} />
-              {selectedTurmaId ? 'Criar Primeira Atividade' : 'Nova Atividade'}
-            </Button>
           </CardContent>
         </Card>
       )}

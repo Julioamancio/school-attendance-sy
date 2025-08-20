@@ -12,6 +12,7 @@ import { ResultadosPage } from './components/resultados/ResultadosPage'
 import { AnalyticsPage } from './components/analytics/AnalyticsPage'
 import { ConfiguracoesPage } from './components/configuracoes/ConfiguracoesPage'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
+import { DataMigration } from './components/common/DataMigration'
 import { Toaster } from 'sonner'
 
 export type UserRole = 'ADM' | 'PROFESSOR'
@@ -68,6 +69,7 @@ function App() {
 
   return (
     <ErrorBoundary>
+      <DataMigration />
       <div className="flex h-screen bg-background">
         <Sidebar
           user={currentUser}

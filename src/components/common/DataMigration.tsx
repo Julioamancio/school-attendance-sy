@@ -1,0 +1,292 @@
+import { useKV } from '@github/spark/hooks'
+import { useEffect } from 'react'
+import { toast } from 'sonner'
+
+interface LegacyTurma {
+  id: string
+  nome: string
+  serie?: string
+  turno?: string
+  professor?: string
+  ano?: number
+  cor?: string
+  totalAlunos?: number
+  etapa?: number
+}
+
+interface NewTurma {
+  id: string
+  nome: string
+  etapa: number
+  turno: 'matutino' | 'vespertino' | 'noturno'
+  totalAlunos: number
+}
+
+interface LegacyAluno {
+  id: string
+  nome: string
+  turma?: string
+  turmaId?: string
+  matricula?: string
+  email?: string
+}
+
+interface NewAluno {
+  id: string
+  nome: string
+  turmaId: string
+}
+
+interface LegacyAtividade {
+  id: string
+  nome: string
+  tipo?: 'COMUM' | 'PARTICIPACAO' | 'comum' | 'participacao'
+  turma?: string
+  turmaId?: string
+  etapa?: number
+  pontos?: number
+  pontosTotais?: number
+  dataInicial?: string
+  dataFinal?: string
+  dataInicio?: string
+  dataFim?: string
+  diasSemana?: string[]
+  diaSemana?: string
+  aulasPrevisas?: number
+  quantidadeAulas?: number
+}
+
+interface NewAtividade {
+  id: string
+  nome: string
+  tipo: 'comum' | 'participacao'
+  pontosTotais: number
+  etapa: number
+  turmaId: string
+  quantidadeAulas?: number
+  diaSemana?: string
+  dataInicio?: string
+  dataFim?: string
+}
+
+interface LegacyProfessor {
+  id: string
+  nome: string
+  email: string
+  disciplina?: string
+  turmasVinculadas?: string[]
+  telefone?: string
+  createdAt?: string
+}
+
+interface NewProfessor {
+  id: string
+  nome: string
+  email: string
+  turmasVinculadas: string[]
+}
+
+interface LegacyRegistroChamada {
+  id: string
+  alunoId: string
+  atividadeId: string
+  turmaId: string
+  data: string
+  presente: boolean
+  pontosGanhos?: number
+  etapa?: number
+}
+
+interface NewRegistroChamada {
+  id: string
+  alunoId: string
+  atividadeId: string
+  turmaId: string
+  data: string
+  presente: boolean
+  pontosGanhos: number
+  etapa: number
+}
+
+export function DataMigration() {
+  const [turmas, setTurmas] = useKV<NewTurma[]>('turmas', [])
+  const [alunos, setAlunos] = useKV<NewAluno[]>('alunos', [])
+  const [atividades, setAtividades] = useKV<NewAtividade[]>('atividades', [])
+  const [professores, setProfessores] = useKV<NewProfessor[]>('professores', [])
+  const [registrosChamada, setRegistrosChamada] = useKV<NewRegistroChamada[]>('registros_chamada', [])
+
+  const normalizeTurno = (turno: string): 'matutino' | 'vespertino' | 'noturno' => {
+    const turnoLower = turno.toLowerCase()
+    if (turnoLower.includes('manhã') || turnoLower.includes('matutino')) return 'matutino'
+    if (turnoLower.includes('tarde') || turnoLower.includes('vespertino')) return 'vespertino'
+    if (turnoLower.includes('noite') || turnoLower.includes('noturno')) return 'noturno'
+    return 'matutino' // padrão
+  }
+
+  const migrateTurmas = async () => {
+    try {
+      const legacyTurmas = await spark.kv.get<LegacyTurma[]>('turmas')
+      if (!legacyTurmas || legacyTurmas.length === 0) return
+
+      let needsMigration = false
+      const migratedTurmas: NewTurma[] = legacyTurmas.map(turma => {
+        const migrated: NewTurma = {
+          id: turma.id,
+          nome: turma.nome,
+          etapa: turma.etapa || 1,
+          turno: normalizeTurno(turma.turno || 'matutino'),
+          totalAlunos: turma.totalAlunos || 0
+        }
+
+        // Verificar se precisa de migração
+        if (!turma.etapa || !['matutino', 'vespertino', 'noturno'].includes(turma.turno as any)) {
+          needsMigration = true
+        }
+
+        return migrated
+      })
+
+      if (needsMigration) {
+        await setTurmas(migratedTurmas)
+        console.log('Turmas migradas com sucesso')
+      }
+    } catch (error) {
+      console.error('Erro na migração de turmas:', error)
+    }
+  }
+
+  const migrateAlunos = async () => {
+    try {
+      const legacyAlunos = await spark.kv.get<LegacyAluno[]>('alunos')
+      if (!legacyAlunos || legacyAlunos.length === 0) return
+
+      let needsMigration = false
+      const migratedAlunos: NewAluno[] = legacyAlunos.map(aluno => {
+        const migrated: NewAluno = {
+          id: aluno.id,
+          nome: aluno.nome,
+          turmaId: aluno.turmaId || aluno.turma || ''
+        }
+
+        // Verificar se precisa de migração
+        if (aluno.turma && !aluno.turmaId) {
+          needsMigration = true
+        }
+
+        return migrated
+      }).filter(aluno => aluno.turmaId) // Remover alunos sem turma
+
+      if (needsMigration && migratedAlunos.length > 0) {
+        await setAlunos(migratedAlunos)
+        console.log('Alunos migrados com sucesso')
+      }
+    } catch (error) {
+      console.error('Erro na migração de alunos:', error)
+    }
+  }
+
+  const migrateAtividades = async () => {
+    try {
+      const legacyAtividades = await spark.kv.get<LegacyAtividade[]>('atividades')
+      if (!legacyAtividades || legacyAtividades.length === 0) return
+
+      let needsMigration = false
+      const migratedAtividades: NewAtividade[] = legacyAtividades.map(atividade => {
+        const tipo = atividade.tipo?.toLowerCase() === 'participacao' || atividade.tipo === 'PARTICIPACAO' 
+          ? 'participacao' 
+          : 'comum'
+
+        const migrated: NewAtividade = {
+          id: atividade.id,
+          nome: atividade.nome,
+          tipo,
+          pontosTotais: atividade.pontosTotais || atividade.pontos || 0,
+          etapa: atividade.etapa || 1,
+          turmaId: atividade.turmaId || atividade.turma || '',
+          quantidadeAulas: atividade.quantidadeAulas || atividade.aulasPrevisas,
+          diaSemana: atividade.diaSemana || (atividade.diasSemana?.[0]),
+          dataInicio: atividade.dataInicio || atividade.dataInicial,
+          dataFim: atividade.dataFim || atividade.dataFinal
+        }
+
+        // Verificar se precisa de migração
+        if (atividade.turma && !atividade.turmaId || 
+            atividade.pontos && !atividade.pontosTotais ||
+            atividade.tipo !== tipo) {
+          needsMigration = true
+        }
+
+        return migrated
+      }).filter(atividade => atividade.turmaId) // Remover atividades sem turma
+
+      if (needsMigration && migratedAtividades.length > 0) {
+        await setAtividades(migratedAtividades)
+        console.log('Atividades migradas com sucesso')
+      }
+    } catch (error) {
+      console.error('Erro na migração de atividades:', error)
+    }
+  }
+
+  const migrateProfessores = async () => {
+    try {
+      const legacyProfessores = await spark.kv.get<LegacyProfessor[]>('professores')
+      if (!legacyProfessores || legacyProfessores.length === 0) return
+
+      const migratedProfessores: NewProfessor[] = legacyProfessores.map(professor => ({
+        id: professor.id,
+        nome: professor.nome,
+        email: professor.email,
+        turmasVinculadas: professor.turmasVinculadas || []
+      }))
+
+      await setProfessores(migratedProfessores)
+      console.log('Professores migrados com sucesso')
+    } catch (error) {
+      console.error('Erro na migração de professores:', error)
+    }
+  }
+
+  const migrateRegistrosChamada = async () => {
+    try {
+      const legacyRegistros = await spark.kv.get<LegacyRegistroChamada[]>('registros_chamada')
+      if (!legacyRegistros || legacyRegistros.length === 0) return
+
+      const migratedRegistros: NewRegistroChamada[] = legacyRegistros.map(registro => ({
+        id: registro.id,
+        alunoId: registro.alunoId,
+        atividadeId: registro.atividadeId,
+        turmaId: registro.turmaId,
+        data: registro.data,
+        presente: registro.presente,
+        pontosGanhos: registro.pontosGanhos || 0,
+        etapa: registro.etapa || 1
+      }))
+
+      await setRegistrosChamada(migratedRegistros)
+      console.log('Registros de chamada migrados com sucesso')
+    } catch (error) {
+      console.error('Erro na migração de registros de chamada:', error)
+    }
+  }
+
+  useEffect(() => {
+    const runMigration = async () => {
+      try {
+        await migrateTurmas()
+        await migrateAlunos()
+        await migrateAtividades()
+        await migrateProfessores()
+        await migrateRegistrosChamada()
+        
+        console.log('Migração de dados concluída')
+      } catch (error) {
+        console.error('Erro na migração geral:', error)
+      }
+    }
+
+    runMigration()
+  }, [])
+
+  return null // Este componente não renderiza nada
+}
