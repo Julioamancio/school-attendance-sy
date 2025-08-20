@@ -70,7 +70,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   const [alunos] = useKV<Aluno[]>('alunos', [])
   const [atividades] = useKV<Atividade[]>('atividades', [])
   const [professores] = useKV<Professor[]>('professores', [])
-  const [registrosChamada] = useKV<RegistroChamada[]>('registros_chamada', [])
+  const [registrosChamada] = useKV<RegistroChamada[]>('chamadas', [])
 
   // Filtrar dados baseado no papel do usuário
   const turmasDisponiveis = user.role === 'ADM' 

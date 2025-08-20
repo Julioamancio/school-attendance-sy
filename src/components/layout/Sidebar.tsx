@@ -12,7 +12,8 @@ import {
   TrendUp,
   Gear,
   SignOut,
-  X
+  X,
+  Bug
 } from '@phosphor-icons/react'
 import { User, Page } from '../../App'
 import { DynamicLogo } from '../common/DynamicLogo'
@@ -90,8 +91,8 @@ const navItems: NavItem[] = [
   },
   {
     id: 'debug',
-    label: 'Debug',
-    icon: <Gear size={20} />,
+    label: 'Diagnósticos',
+    icon: <Bug size={20} />,
     roles: ['ADM']
   }
 ]
