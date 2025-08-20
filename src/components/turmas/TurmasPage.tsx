@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Users } from '@phosphor-icons/react'
+import { Plus, Pencil, Trash2, Users, GraduationCap } from '@phosphor-icons/react'
 import { User } from '../../App'
 
 interface TurmasPageProps {
@@ -18,10 +18,11 @@ interface TurmasPageProps {
 interface Turma {
   id: string
   nome: string
-  ano: string
-  periodo: 'Manhã' | 'Tarde' | 'Noite'
-  professorId?: string
-  professorNome?: string
+  serie: string
+  turno: string
+  professor?: string
+  ano: number
+  cor: string
   totalAlunos: number
 }
 
@@ -38,17 +39,19 @@ interface Professor {
 interface Aluno {
   id: string
   nome: string
-  email: string
-  turmaId: string
-  turmaNome: string
-  dataNascimento: string
-  responsavel: string
-  telefoneResponsavel: string
+  turma: string
+  matricula: string
+  email?: string
 }
+
+const cores = [
+  '#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6',
+  '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1'
+]
 
 export function TurmasPage({ user }: TurmasPageProps) {
   const [turmas, setTurmas] = useKV<Turma[]>('turmas', [])
-  const [professores] = useKV<Professor[]>('professores', [])
+  const [professores, setProfessores] = useKV<Professor[]>('professores', [])
   const [alunos] = useKV<Aluno[]>('alunos', [])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingTurma, setEditingTurma] = useState<Turma | null>(null)
@@ -56,70 +59,137 @@ export function TurmasPage({ user }: TurmasPageProps) {
 
   const [formData, setFormData] = useState({
     nome: '',
-    ano: '',
-    periodo: 'Manhã' as const,
-    professorId: ''
+    serie: '',
+    turno: 'Manhã' as 'Manhã' | 'Tarde' | 'Noite',
+    professor: '',
+    ano: new Date().getFullYear(),
+    cor: cores[0]
   })
 
-  // Calcular o número de alunos por turma
-  const getAlunosPorTurma = (turmaId: string) => {
-    return alunos.filter(aluno => aluno.turmaId === turmaId).length
+  if (user.role !== 'ADM') {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-muted-foreground">Acesso negado. Apenas administradores podem gerenciar turmas.</p>
+      </div>
+    )
   }
+
+  // Atualizar contagem de alunos em tempo real
+  useEffect(() => {
+    const atualizarContadores = () => {
+      setTurmas(currentTurmas => 
+        currentTurmas.map(turma => ({
+          ...turma,
+          totalAlunos: alunos.filter(aluno => aluno.turma === turma.id).length
+        }))
+      )
+    }
+
+    atualizarContadores()
+  }, [alunos, setTurmas])
 
   // Filtrar turmas com base na busca
   const turmasFiltered = turmas.filter(turma =>
     turma.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    turma.ano.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    turma.periodo.toLowerCase().includes(searchTerm.toLowerCase())
+    turma.serie.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    turma.turno.toLowerCase().includes(searchTerm.toLowerCase())
   )
+
+  const resetForm = () => {
+    setFormData({
+      nome: '',
+      serie: '',
+      turno: 'Manhã',
+      professor: '',
+      ano: new Date().getFullYear(),
+      cor: cores[0]
+    })
+    setEditingTurma(null)
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!formData.nome || !formData.ano) {
+    if (!formData.nome || !formData.serie) {
       toast.error('Preencha todos os campos obrigatórios')
       return
     }
 
     try {
-      const professor = professores.find(p => p.id === formData.professorId)
+      const professorInfo = professores.find(p => p.id === formData.professor)
       
       if (editingTurma) {
         // Editar turma existente
-        await setTurmas(current => 
+        const turmaAtualizada: Turma = {
+          ...editingTurma,
+          nome: formData.nome,
+          serie: formData.serie,
+          turno: formData.turno,
+          professor: formData.professor || undefined,
+          ano: formData.ano,
+          cor: formData.cor,
+          totalAlunos: alunos.filter(a => a.turma === editingTurma.id).length
+        }
+
+        setTurmas(current => 
           current.map(turma => 
-            turma.id === editingTurma.id 
-              ? {
-                  ...turma,
-                  nome: formData.nome,
-                  ano: formData.ano,
-                  periodo: formData.periodo,
-                  professorId: formData.professorId || undefined,
-                  professorNome: professor?.nome || undefined,
-                  totalAlunos: getAlunosPorTurma(turma.id)
-                }
-              : turma
+            turma.id === editingTurma.id ? turmaAtualizada : turma
           )
         )
+
+        // Atualizar vinculação do professor
+        if (formData.professor && formData.professor !== editingTurma.professor) {
+          setProfessores(current => 
+            current.map(prof => {
+              if (prof.id === formData.professor) {
+                return {
+                  ...prof,
+                  turmasVinculadas: [...new Set([...prof.turmasVinculadas, editingTurma.id])]
+                }
+              }
+              if (prof.id === editingTurma.professor) {
+                return {
+                  ...prof,
+                  turmasVinculadas: prof.turmasVinculadas.filter(t => t !== editingTurma.id)
+                }
+              }
+              return prof
+            })
+          )
+        }
+
         toast.success('Turma atualizada com sucesso!')
       } else {
         // Criar nova turma
         const novaTurma: Turma = {
-          id: `turma_${Date.now()}`,
+          id: Date.now().toString(),
           nome: formData.nome,
+          serie: formData.serie,
+          turno: formData.turno,
+          professor: formData.professor || undefined,
           ano: formData.ano,
-          periodo: formData.periodo,
-          professorId: formData.professorId || undefined,
-          professorNome: professor?.nome || undefined,
+          cor: formData.cor,
           totalAlunos: 0
         }
 
-        await setTurmas(current => [...current, novaTurma])
+        setTurmas(current => [...current, novaTurma])
+
+        // Vincular professor se selecionado
+        if (formData.professor) {
+          setProfessores(current => 
+            current.map(prof => 
+              prof.id === formData.professor
+                ? { ...prof, turmasVinculadas: [...prof.turmasVinculadas, novaTurma.id] }
+                : prof
+            )
+          )
+        }
+
         toast.success('Turma criada com sucesso!')
       }
 
-      resetForm()
       setIsDialogOpen(false)
+      resetForm()
     } catch (error) {
       console.error('Erro ao salvar turma:', error)
       toast.error('Erro ao salvar turma')
@@ -127,132 +197,172 @@ export function TurmasPage({ user }: TurmasPageProps) {
   }
 
   const handleEdit = (turma: Turma) => {
-    setEditingTurma(turma)
     setFormData({
       nome: turma.nome,
+      serie: turma.serie,
+      turno: turma.turno,
+      professor: turma.professor || '',
       ano: turma.ano,
-      periodo: turma.periodo,
-      professorId: turma.professorId || ''
+      cor: turma.cor
     })
+    setEditingTurma(turma)
     setIsDialogOpen(true)
   }
 
-  const handleDelete = async (turmaId: string) => {
-    try {
-      await setTurmas(current => current.filter(t => t.id !== turmaId))
-      toast.success('Turma excluída com sucesso!')
-    } catch (error) {
-      console.error('Erro ao excluir turma:', error)
-      toast.error('Erro ao excluir turma')
+  const handleDelete = async (id: string) => {
+    const turma = turmas.find(t => t.id === id)
+    if (!turma) return
+
+    // Verificar se há alunos na turma
+    const alunosNaTurma = alunos.filter(a => a.turma === id).length
+    if (alunosNaTurma > 0) {
+      toast.error(`Não é possível excluir a turma. Há ${alunosNaTurma} aluno(s) vinculado(s).`)
+      return
     }
-  }
 
-  const resetForm = () => {
-    setFormData({
-      nome: '',
-      ano: '',
-      periodo: 'Manhã',
-      professorId: ''
-    })
-    setEditingTurma(null)
-  }
-
-  const handleDialogClose = () => {
-    setIsDialogOpen(false)
-    setTimeout(resetForm, 300) // Delay to avoid visual glitch
+    if (confirm('Tem certeza que deseja excluir esta turma?')) {
+      setTurmas(current => current.filter(t => t.id !== id))
+      
+      // Remover vinculação do professor
+      if (turma.professor) {
+        setProfessores(current => 
+          current.map(prof => 
+            prof.id === turma.professor
+              ? { ...prof, turmasVinculadas: prof.turmasVinculadas.filter(t => t !== id) }
+              : prof
+          )
+        )
+      }
+      
+      toast.success('Turma excluída com sucesso!')
+    }
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Users className="w-8 h-8 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Gerenciar Turmas</h1>
-            <p className="text-muted-foreground">Cadastre e organize as turmas da escola</p>
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Turmas</h1>
+          <p className="text-muted-foreground">Gerencie as turmas e organize os alunos</p>
         </div>
-
+        
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button onClick={() => resetForm()}>
-              <Plus className="w-4 h-4 mr-2" />
+            <Button onClick={resetForm} className="gap-2">
+              <Plus size={16} />
               Nova Turma
             </Button>
           </DialogTrigger>
-          
           <DialogContent>
             <DialogHeader>
               <DialogTitle>
                 {editingTurma ? 'Editar Turma' : 'Nova Turma'}
               </DialogTitle>
             </DialogHeader>
-            
+
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="nome">Nome da Turma</Label>
-                <Input
-                  id="nome"
-                  value={formData.nome}
-                  onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
-                  placeholder="Ex: 3º Ano A"
-                  required
-                />
-              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="nome">Nome da Turma *</Label>
+                  <Input
+                    id="nome"
+                    value={formData.nome}
+                    onChange={(e) => setFormData(prev => ({ ...prev, nome: e.target.value }))}
+                    placeholder="Ex: Turma A"
+                    required
+                  />
+                </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="ano">Ano Letivo</Label>
-                <Input
-                  id="ano"
-                  value={formData.ano}
-                  onChange={(e) => setFormData({ ...formData, ano: e.target.value })}
-                  placeholder="Ex: 2024"
-                  required
-                />
-              </div>
+                <div className="space-y-2">
+                  <Label htmlFor="serie">Série/Ano *</Label>
+                  <Input
+                    id="serie"
+                    value={formData.serie}
+                    onChange={(e) => setFormData(prev => ({ ...prev, serie: e.target.value }))}
+                    placeholder="Ex: 1º Ano, 5ª Série"
+                    required
+                  />
+                </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="periodo">Período</Label>
-                <Select value={formData.periodo} onValueChange={(value: 'Manhã' | 'Tarde' | 'Noite') => 
-                  setFormData({ ...formData, periodo: value })
-                }>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Manhã">Manhã</SelectItem>
-                    <SelectItem value="Tarde">Tarde</SelectItem>
-                    <SelectItem value="Noite">Noite</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                <div className="space-y-2">
+                  <Label htmlFor="turno">Turno *</Label>
+                  <Select 
+                    value={formData.turno} 
+                    onValueChange={(value: 'Manhã' | 'Tarde' | 'Noite') => 
+                      setFormData(prev => ({ ...prev, turno: value }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Manhã">Manhã</SelectItem>
+                      <SelectItem value="Tarde">Tarde</SelectItem>
+                      <SelectItem value="Noite">Noite</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="professor">Professor Responsável (Opcional)</Label>
-                <Select value={formData.professorId} onValueChange={(value) => 
-                  setFormData({ ...formData, professorId: value })
-                }>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione um professor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">Nenhum professor</SelectItem>
-                    {professores.map((professor) => (
-                      <SelectItem key={professor.id} value={professor.id}>
-                        {professor.nome} - {professor.disciplina}
-                      </SelectItem>
+                <div className="space-y-2">
+                  <Label htmlFor="ano">Ano</Label>
+                  <Input
+                    id="ano"
+                    type="number"
+                    min="2020"
+                    max="2030"
+                    value={formData.ano}
+                    onChange={(e) => setFormData(prev => ({ ...prev, ano: Number(e.target.value) }))}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="professor">Professor Responsável</Label>
+                  <Select 
+                    value={formData.professor} 
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, professor: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione um professor" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">Nenhum professor</SelectItem>
+                      {professores.map((professor) => (
+                        <SelectItem key={professor.id} value={professor.id}>
+                          {professor.nome} - {professor.disciplina}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="cor">Cor da Turma</Label>
+                  <div className="flex gap-2 flex-wrap">
+                    {cores.map((cor) => (
+                      <button
+                        key={cor}
+                        type="button"
+                        className={`w-8 h-8 rounded-full border-2 ${
+                          formData.cor === cor ? 'border-foreground' : 'border-muted'
+                        }`}
+                        style={{ backgroundColor: cor }}
+                        onClick={() => setFormData(prev => ({ ...prev, cor }))}
+                      />
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-4">
-                <Button type="button" variant="outline" onClick={handleDialogClose}>
+              <div className="flex gap-2 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsDialogOpen(false)}
+                >
                   Cancelar
                 </Button>
                 <Button type="submit">
-                  {editingTurma ? 'Atualizar' : 'Criar'} Turma
+                  {editingTurma ? 'Salvar Alterações' : 'Criar Turma'}
                 </Button>
               </div>
             </form>
@@ -260,128 +370,120 @@ export function TurmasPage({ user }: TurmasPageProps) {
         </Dialog>
       </div>
 
-      {/* Search */}
-      <div className="flex gap-4">
-        <div className="flex-1">
-          <Input
-            placeholder="Buscar turmas..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/10 rounded-lg">
-                <Users className="w-5 h-5 text-primary" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{turmas.length}</p>
-                <p className="text-sm text-muted-foreground">Total de Turmas</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 rounded-lg">
-                <Users className="w-5 h-5 text-green-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{alunos.length}</p>
-                <p className="text-sm text-muted-foreground">Total de Alunos</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-lg">
-                <Users className="w-5 h-5 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">
-                  {turmas.reduce((acc, turma) => acc + getAlunosPorTurma(turma.id), 0)}
-                </p>
-                <p className="text-sm text-muted-foreground">Alunos Matriculados</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Turmas List */}
+      {/* Busca */}
       <Card>
-        <CardHeader>
-          <CardTitle>Turmas Cadastradas</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {turmasFiltered.length > 0 ? (
-            <div className="space-y-4">
-              {turmasFiltered.map((turma) => (
-                <div
-                  key={turma.id}
-                  className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors"
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                      <h3 className="font-semibold">{turma.nome}</h3>
-                      <Badge variant="outline">{turma.periodo}</Badge>
-                      <Badge variant="secondary">{turma.ano}</Badge>
-                    </div>
-                    
-                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                      <span>👥 {getAlunosPorTurma(turma.id)} alunos</span>
-                      {turma.professorNome && (
-                        <span>👨‍🏫 {turma.professorNome}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleEdit(turma)}
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDelete(turma.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <Users className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-medium mb-2">Nenhuma turma encontrada</h3>
-              <p className="text-muted-foreground mb-4">
-                {searchTerm ? 'Tente ajustar sua busca' : 'Comece criando sua primeira turma'}
-              </p>
-              {!searchTerm && (
-                <Button onClick={() => setIsDialogOpen(true)}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  Criar Primeira Turma
-                </Button>
-              )}
-            </div>
-          )}
+        <CardContent className="p-4">
+          <div className="space-y-2">
+            <Label htmlFor="search">Pesquisar Turmas</Label>
+            <Input
+              id="search"
+              placeholder="Digite o nome, série ou turno..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
         </CardContent>
       </Card>
+
+      {/* Lista de Turmas */}
+      {turmasFiltered.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {turmasFiltered.map((turma) => {
+            const professor = professores.find(p => p.id === turma.professor)
+            
+            return (
+              <Card key={turma.id} className="hover:shadow-md transition-shadow">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-4 h-4 rounded-full"
+                        style={{ backgroundColor: turma.cor }}
+                      />
+                      <CardTitle className="text-lg">{turma.nome}</CardTitle>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleEdit(turma)}
+                        className="h-8 w-8 p-0"
+                      >
+                        <Pencil size={14} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDelete(turma.id)}
+                        className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </div>
+                  </div>
+                </CardHeader>
+                
+                <CardContent className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Série:</span>
+                    <Badge variant="outline">{turma.serie}</Badge>
+                  </div>
+                  
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Turno:</span>
+                    <Badge variant="secondary">{turma.turno}</Badge>
+                  </div>
+                  
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Ano:</span>
+                    <span className="text-sm font-medium">{turma.ano}</span>
+                  </div>
+                  
+                  {professor && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">Professor:</span>
+                      <div className="text-right">
+                        <p className="text-sm font-medium">{professor.nome}</p>
+                        <p className="text-xs text-muted-foreground">{professor.disciplina}</p>
+                      </div>
+                    </div>
+                  )}
+                  
+                  <div className="flex items-center justify-between pt-2 border-t">
+                    <div className="flex items-center gap-2">
+                      <Users size={16} className="text-muted-foreground" />
+                      <span className="text-sm text-muted-foreground">Alunos:</span>
+                    </div>
+                    <Badge variant="default" className="gap-1">
+                      <Users size={12} />
+                      {turma.totalAlunos}
+                    </Badge>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      ) : (
+        <Card>
+          <CardContent className="text-center py-12">
+            <GraduationCap className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-medium mb-2">
+              {searchTerm ? 'Nenhuma turma encontrada' : 'Nenhuma turma cadastrada'}
+            </h3>
+            <p className="text-muted-foreground mb-4">
+              {searchTerm 
+                ? 'Tente ajustar os filtros de busca' 
+                : 'Comece criando sua primeira turma'
+              }
+            </p>
+            <Button onClick={() => { resetForm(); setIsDialogOpen(true); }} className="gap-2">
+              <Plus size={16} />
+              Nova Turma
+            </Button>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

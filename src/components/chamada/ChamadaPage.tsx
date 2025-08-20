@@ -1,72 +1,67 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useKV } from '@github/spark/hooks'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { toast } from 'sonner'
-import { CheckSquare, Clock, Users, Save, CheckCircle, XCircle, Calendar } from '@phosphor-icons/react'
+import { Separator } from '@/components/ui/separator'
+import { Calendar, CheckSquare, Users, Clock, BookOpen, Target, AlertCircle, Eye, Trash, Download, CheckCircle2, X } from '@phosphor-icons/react'
 import { User } from '../../App'
+import { toast } from 'sonner'
 
-interface ChamadaPageProps {
-  user: User
-}
-
-interface Aluno {
+export interface Turma {
   id: string
   nome: string
-  email: string
-  turmaId: string
-  turmaNome: string
-  dataNascimento: string
-  responsavel: string
-  telefoneResponsavel: string
-}
-
-interface Turma {
-  id: string
-  nome: string
-  ano: string
-  periodo: 'Manhã' | 'Tarde' | 'Noite'
-  professorId?: string
-  professorNome?: string
+  serie: string
+  turno: string
+  professor?: string
+  ano: number
+  cor: string
   totalAlunos: number
-  etapa?: number
 }
 
-interface Atividade {
+export interface Aluno {
   id: string
   nome: string
-  descricao: string
-  turmaId: string
-  turmaNome: string
-  tipo: 'Comum' | 'Participação'
-  valorTotal: number
-  etapa: number
-  quantidadeAulas: number
-  diaSemana: string
-  dataInicial: string
-  dataFinal: string
-  professorId: string
-  professorNome: string
-  createdAt: string
+  turma: string
+  matricula: string
+  email?: string
+}
+
+export interface Atividade {
+  id: string
+  nome: string
+  tipo: 'COMUM' | 'PARTICIPACAO'
+  turma: string
+  etapa: 1 | 2 | 3
+  pontos: number
+  dataInicial?: string
+  dataFinal?: string
+  diasSemana?: string[]
+  aulasPrevisas?: number
 }
 
 interface Chamada {
   id: string
-  atividadeId: string
-  turmaId: string
+  turma: string
+  atividade: string
   data: string
-  presencas: Record<string, boolean>
-  pontosAtribuidos: Record<string, number>
-  etapa: number
-  tipo: 'normal' | 'lote' | '80%'
-  createdAt: string
-  createdBy: string
+  alunos: {
+    [alunoId: string]: {
+      presente: boolean
+      pontos: number
+    }
+  }
+  criado: string
+  editado?: string
+}
+
+interface ChamadaPageProps {
+  user: User
 }
 
 export function ChamadaPage({ user }: ChamadaPageProps) {
@@ -75,43 +70,42 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [atividades] = useKV<Atividade[]>('atividades', [])
   const [chamadas, setChamadas] = useKV<Chamada[]>('chamadas', [])
   
-  const [turmaSelected, setTurmaSelected] = useState<string>('')
-  const [atividadeSelected, setAtividadeSelected] = useState<string>('')
-  const [presencas, setPresencas] = useState<Record<string, boolean>>({})
+  const [turmaSelected, setTurmaSelected] = useState('')
+  const [atividadeSelected, setAtividadeSelected] = useState('')
   const [dataChamada, setDataChamada] = useState(new Date().toISOString().split('T')[0])
+  const [etapaLote, setEtapaLote] = useState<1 | 2 | 3>(1)
+  const [dataInicioLote, setDataInicioLote] = useState('')
+  const [dataFimLote, setDataFimLote] = useState('')
+  const [presencas, setPresencas] = useState<{ [alunoId: string]: boolean }>({})
   const [loading, setLoading] = useState(false)
+  const [todosSelecionados, setTodosSelecionados] = useState(false)
+  const [chamadaVisualizacao, setChamadaVisualizacao] = useState<Chamada | null>(null)
 
-  // Get filtered data
-  const turmasFiltered = user.role === 'PROFESSOR' 
-    ? turmas.filter(t => user.turmasVinculadas?.includes(t.id))
-    : turmas
+  // Filtros para professor
+  const turmasDisponiveis = user.role === 'ADM' 
+    ? turmas 
+    : turmas.filter(t => user.turmasVinculadas?.includes(t.id))
 
   const alunosTurma = turmaSelected 
-    ? alunos.filter(a => a.turmaId === turmaSelected)
+    ? alunos.filter(a => a.turma === turmaSelected)
     : []
 
-  const atividadesTurma = turmaSelected 
-    ? atividades.filter(a => a.turmaId === turmaSelected)
+  const atividadesTurma = turmaSelected
+    ? atividades.filter(a => a.turma === turmaSelected)
     : []
 
-  const atividadeSelecionada = atividades.find(a => a.id === atividadeSelected)
+  const chamadasTurma = turmaSelected
+    ? chamadas.filter(c => c.turma === turmaSelected)
+    : []
 
-  // Reset states when turma changes
-  useEffect(() => {
-    setAtividadeSelected('')
-    setPresencas({})
-  }, [turmaSelected])
-
-  // Initialize presencas when atividade changes
-  useEffect(() => {
-    if (atividadeSelected && alunosTurma.length > 0) {
-      const initialPresencas: Record<string, boolean> = {}
-      alunosTurma.forEach(aluno => {
-        initialPresencas[aluno.id] = false
-      })
-      setPresencas(initialPresencas)
-    }
-  }, [atividadeSelected, alunosTurma])
+  // Inicializar presenças quando alunos mudarem
+  useState(() => {
+    const novasPresencas: { [alunoId: string]: boolean } = {}
+    alunosTurma.forEach(aluno => {
+      novasPresencas[aluno.id] = presencas[aluno.id] || false
+    })
+    setPresencas(novasPresencas)
+  }, [alunosTurma])
 
   const handlePresencaChange = (alunoId: string, presente: boolean) => {
     setPresencas(prev => ({
@@ -120,66 +114,74 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }))
   }
 
-  const calcularPontos = (presente: boolean): number => {
-    if (!atividadeSelecionada || !presente) return 0
+  const handleSelecionarTodos = () => {
+    const novoEstado = !todosSelecionados
+    setTodosSelecionados(novoEstado)
     
-    if (atividadeSelecionada.tipo === 'Participação') {
-      return Math.round((atividadeSelecionada.valorTotal / atividadeSelecionada.quantidadeAulas) * 100) / 100
-    }
-    
-    return 0
+    const novasPresencas: { [alunoId: string]: boolean } = {}
+    alunosTurma.forEach(aluno => {
+      novasPresencas[aluno.id] = novoEstado
+    })
+    setPresencas(novasPresencas)
   }
 
-  const handleSalvarChamada = async () => {
+  const salvarChamada = async () => {
     if (!turmaSelected || !atividadeSelected || !dataChamada) {
       toast.error('Preencha todos os campos obrigatórios')
       return
     }
 
-    if (!atividadeSelecionada) {
+    const atividade = atividades.find(a => a.id === atividadeSelected)
+    if (!atividade) {
       toast.error('Atividade não encontrada')
       return
     }
 
-    // Check if attendance already exists for this date and activity
+    // Verificar se já existe chamada para esta data e atividade
     const chamadaExistente = chamadas.find(c => 
-      c.atividadeId === atividadeSelected && 
+      c.turma === turmaSelected && 
+      c.atividade === atividadeSelected && 
       c.data === dataChamada
     )
 
     if (chamadaExistente) {
-      toast.error('Já existe uma chamada para esta atividade nesta data')
+      toast.error('Já existe chamada para esta data e atividade')
       return
     }
 
     setLoading(true)
-    
+
     try {
-      const pontosAtribuidos: Record<string, number> = {}
+      const pontosPorPresenca = atividade.tipo === 'PARTICIPACAO' && atividade.aulasPrevisas 
+        ? atividade.pontos / atividade.aulasPrevisas
+        : atividade.pontos
+
+      const alunosPresenca: { [alunoId: string]: { presente: boolean; pontos: number } } = {}
       
-      Object.entries(presencas).forEach(([alunoId, presente]) => {
-        pontosAtribuidos[alunoId] = calcularPontos(presente)
+      alunosTurma.forEach(aluno => {
+        const presente = presencas[aluno.id] || false
+        alunosPresenca[aluno.id] = {
+          presente,
+          pontos: presente ? pontosPorPresenca : 0
+        }
       })
 
       const novaChamada: Chamada = {
-        id: `chamada_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        atividadeId: atividadeSelected,
-        turmaId: turmaSelected,
+        id: Date.now().toString(),
+        turma: turmaSelected,
+        atividade: atividadeSelected,
         data: dataChamada,
-        presencas,
-        pontosAtribuidos,
-        etapa: atividadeSelecionada.etapa,
-        tipo: 'normal',
-        createdAt: new Date().toISOString(),
-        createdBy: user.id
+        alunos: alunosPresenca,
+        criado: new Date().toISOString()
       }
 
-      await setChamadas(current => [...current, novaChamada])
+      setChamadas(prev => [...prev, novaChamada])
       
-      toast.success('Chamada salva com sucesso!')
+      // Limpar formulário
       setPresencas({})
-      setAtividadeSelected('')
+      setTodosSelecionados(false)
       
+      toast.success(`Chamada salva com sucesso! ${Object.values(alunosPresenca).filter(a => a.presente).length} presentes`)
     } catch (error) {
       console.error('Erro ao salvar chamada:', error)
       toast.error('Erro ao salvar chamada')
@@ -188,58 +190,241 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
     }
   }
 
-  const selectAllPresente = () => {
-    const allPresente: Record<string, boolean> = {}
-    alunosTurma.forEach(aluno => {
-      allPresente[aluno.id] = true
-    })
-    setPresencas(allPresente)
+  const executarChamadaLote = async () => {
+    if (!turmaSelected || !atividadeSelected || !dataInicioLote || !dataFimLote) {
+      toast.error('Preencha todos os campos para chamada em lote')
+      return
+    }
+
+    const atividade = atividades.find(a => a.id === atividadeSelected)
+    if (!atividade) {
+      toast.error('Atividade não encontrada')
+      return
+    }
+
+    if (atividade.etapa !== etapaLote) {
+      toast.error('A etapa selecionada não corresponde à etapa da atividade')
+      return
+    }
+
+    setLoading(true)
+
+    try {
+      const dataInicio = new Date(dataInicioLote)
+      const dataFim = new Date(dataFimLote)
+      const diasParaChamada: string[] = []
+
+      // Gerar todas as datas entre início e fim
+      for (let data = new Date(dataInicio); data <= dataFim; data.setDate(data.getDate() + 1)) {
+        diasParaChamada.push(data.toISOString().split('T')[0])
+      }
+
+      const pontosPorPresenca = atividade.tipo === 'PARTICIPACAO' && diasParaChamada.length 
+        ? atividade.pontos / diasParaChamada.length
+        : atividade.pontos / diasParaChamada.length
+
+      let chamadasCriadas = 0
+
+      for (const dia of diasParaChamada) {
+        // Verificar se já existe chamada para este dia
+        const chamadaExistente = chamadas.find(c => 
+          c.turma === turmaSelected && 
+          c.atividade === atividadeSelected && 
+          c.data === dia
+        )
+
+        if (chamadaExistente) continue
+
+        const alunosPresenca: { [alunoId: string]: { presente: boolean; pontos: number } } = {}
+        
+        // Todos presentes no lote
+        alunosTurma.forEach(aluno => {
+          alunosPresenca[aluno.id] = {
+            presente: true,
+            pontos: pontosPorPresenca
+          }
+        })
+
+        const novaChamada: Chamada = {
+          id: `${Date.now()}-${dia}`,
+          turma: turmaSelected,
+          atividade: atividadeSelected,
+          data: dia,
+          alunos: alunosPresenca,
+          criado: new Date().toISOString()
+        }
+
+        setChamadas(prev => [...prev, novaChamada])
+        chamadasCriadas++
+      }
+
+      toast.success(`Chamada em lote executada! ${chamadasCriadas} chamadas criadas`)
+      
+      // Limpar campos
+      setDataInicioLote('')
+      setDataFimLote('')
+      
+    } catch (error) {
+      console.error('Erro ao executar chamada em lote:', error)
+      toast.error('Erro ao executar chamada em lote')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const selectAllAusente = () => {
-    const allAusente: Record<string, boolean> = {}
-    alunosTurma.forEach(aluno => {
-      allAusente[aluno.id] = false
-    })
-    setPresencas(allAusente)
+  const executarChamada80Porcento = async () => {
+    if (!turmaSelected || !atividadeSelected || !dataChamada) {
+      toast.error('Preencha todos os campos para chamada 80%')
+      return
+    }
+
+    const atividade = atividades.find(a => a.id === atividadeSelected)
+    if (!atividade) {
+      toast.error('Atividade não encontrada')
+      return
+    }
+
+    // Verificar se já existe chamada para esta data
+    const chamadaExistente = chamadas.find(c => 
+      c.turma === turmaSelected && 
+      c.atividade === atividadeSelected && 
+      c.data === dataChamada
+    )
+
+    if (chamadaExistente) {
+      toast.error('Já existe chamada para esta data')
+      return
+    }
+
+    setLoading(true)
+
+    try {
+      // Selecionar 80% dos alunos aleatoriamente
+      const totalAlunos = alunosTurma.length
+      const alunosPresentes = Math.ceil(totalAlunos * 0.8)
+      
+      // Embaralhar alunos e pegar os primeiros 80%
+      const alunosEmbaralhados = [...alunosTurma].sort(() => Math.random() - 0.5)
+      const alunosPresentesIds = alunosEmbaralhados.slice(0, alunosPresentes).map(a => a.id)
+
+      const pontosPorPresenca = atividade.tipo === 'PARTICIPACAO' && atividade.aulasPrevisas 
+        ? atividade.pontos / atividade.aulasPrevisas
+        : atividade.pontos
+
+      const alunosPresenca: { [alunoId: string]: { presente: boolean; pontos: number } } = {}
+      
+      alunosTurma.forEach(aluno => {
+        const presente = alunosPresentesIds.includes(aluno.id)
+        alunosPresenca[aluno.id] = {
+          presente,
+          pontos: presente ? pontosPorPresenca : 0
+        }
+      })
+
+      const novaChamada: Chamada = {
+        id: Date.now().toString(),
+        turma: turmaSelected,
+        atividade: atividadeSelected,
+        data: dataChamada,
+        alunos: alunosPresenca,
+        criado: new Date().toISOString()
+      }
+
+      setChamadas(prev => [...prev, novaChamada])
+      
+      toast.success(`Chamada 80% criada! ${alunosPresentes} de ${totalAlunos} alunos marcados como presentes`)
+      
+    } catch (error) {
+      console.error('Erro ao criar chamada 80%:', error)
+      toast.error('Erro ao criar chamada 80%')
+    } finally {
+      setLoading(false)
+    }
   }
+
+  const deletarChamada = async (chamadaId: string) => {
+    setChamadas(prev => prev.filter(c => c.id !== chamadaId))
+    toast.success('Chamada deletada com sucesso')
+  }
+
+  const exportarChamadasExcel = () => {
+    if (chamadasTurma.length === 0) {
+      toast.error('Nenhuma chamada para exportar')
+      return
+    }
+
+    // Implementação básica de exportação
+    const dados = chamadasTurma.map(chamada => {
+      const atividade = atividades.find(a => a.id === chamada.atividade)
+      const turma = turmas.find(t => t.id === chamada.turma)
+      const totalPresentes = Object.values(chamada.alunos).filter(a => a.presente).length
+      
+      return {
+        Data: chamada.data,
+        Turma: turma?.nome || 'N/A',
+        Atividade: atividade?.nome || 'N/A',
+        'Total Presentes': totalPresentes,
+        'Total Alunos': Object.keys(chamada.alunos).length
+      }
+    })
+
+    console.log('Dados para exportar:', dados)
+    toast.success('Dados preparados para exportação (ver console)')
+  }
+
+  const turmaInfo = turmas.find(t => t.id === turmaSelected)
+  const atividadeInfo = atividades.find(a => a.id === atividadeSelected)
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <CheckSquare className="w-8 h-8 text-primary" />
+      <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Lançamento de Chamada</h1>
-          <p className="text-muted-foreground">Registre a presença dos alunos</p>
+          <p className="text-muted-foreground">Gerencie a presença dos alunos e calcule pontuações</p>
         </div>
+        {chamadasTurma.length > 0 && (
+          <Button
+            onClick={exportarChamadasExcel}
+            variant="outline"
+            className="gap-2"
+          >
+            <Download size={16} />
+            Exportar Chamadas
+          </Button>
+        )}
       </div>
 
-      <Tabs defaultValue="normal" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-1 max-w-md">
-          <TabsTrigger value="normal">Chamada Normal</TabsTrigger>
+      <Tabs defaultValue="chamada" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="chamada">Chamada Normal</TabsTrigger>
+          <TabsTrigger value="lote">Chamada em Lote</TabsTrigger>
+          <TabsTrigger value="aleatorio">Chamada 80%</TabsTrigger>
+          <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="normal" className="space-y-6">
-          {/* Filtros */}
+        <TabsContent value="chamada" className="space-y-6">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Users className="w-5 h-5" />
-                Seleção de Turma e Atividade
+                <CheckSquare className="w-5 h-5" />
+                Chamada Normal
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="turma">Turma</Label>
-                  <Select value={turmaSelected} onValueChange={setTurmaSelected}>
+                  <Label htmlFor="turma-select">Turma *</Label>
+                  <Select 
+                    value={turmaSelected} 
+                    onValueChange={setTurmaSelected}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione uma turma" />
                     </SelectTrigger>
                     <SelectContent>
-                      {turmasFiltered.map((turma) => (
+                      {turmasDisponiveis.map((turma) => (
                         <SelectItem key={turma.id} value={turma.id}>
-                          {turma.nome} - {turma.ano} ({turma.periodo})
+                          {turma.nome} - {turma.serie} ({turma.turno})
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -247,7 +432,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="atividade">Atividade</Label>
+                  <Label htmlFor="atividade-select">Atividade *</Label>
                   <Select 
                     value={atividadeSelected} 
                     onValueChange={setAtividadeSelected}
@@ -267,9 +452,9 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="data">Data da Chamada</Label>
+                  <Label htmlFor="data-chamada">Data da Chamada *</Label>
                   <Input
-                    id="data"
+                    id="data-chamada"
                     type="date"
                     value={dataChamada}
                     onChange={(e) => setDataChamada(e.target.value)}
@@ -277,156 +462,500 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
                 </div>
               </div>
 
-              {atividadeSelecionada && (
-                <div className="p-4 bg-muted rounded-lg">
-                  <h4 className="font-medium mb-2">Informações da Atividade</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <span className="text-muted-foreground">Tipo:</span>
-                      <Badge variant="outline" className="ml-2">
-                        {atividadeSelecionada.tipo}
-                      </Badge>
+              {turmaInfo && atividadeInfo && (
+                <div className="bg-muted/50 p-4 rounded-lg space-y-2">
+                  <div className="flex items-center gap-4 text-sm">
+                    <span><strong>Turma:</strong> {turmaInfo.nome}</span>
+                    <span><strong>Atividade:</strong> {atividadeInfo.nome}</span>
+                    <span><strong>Etapa:</strong> {atividadeInfo.etapa}</span>
+                    <span><strong>Pontos:</strong> {atividadeInfo.pontos}</span>
+                  </div>
+                </div>
+              )}
+
+              {alunosTurma.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-base font-medium">Lista de Alunos ({alunosTurma.length})</Label>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSelecionarTodos}
+                      className="gap-2"
+                    >
+                      {todosSelecionados ? <X size={16} /> : <CheckCircle2 size={16} />}
+                      {todosSelecionados ? 'Desmarcar Todos' : 'Marcar Todos'}
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-y-auto">
+                    {alunosTurma.map((aluno) => (
+                      <div
+                        key={aluno.id}
+                        className="flex items-center space-x-3 p-3 bg-card border rounded-lg hover:bg-muted/50 transition-colors"
+                      >
+                        <Checkbox
+                          id={`aluno-${aluno.id}`}
+                          checked={presencas[aluno.id] || false}
+                          onCheckedChange={(checked) => 
+                            handlePresencaChange(aluno.id, checked as boolean)
+                          }
+                        />
+                        <label
+                          htmlFor={`aluno-${aluno.id}`}
+                          className="flex-1 text-sm font-medium cursor-pointer"
+                        >
+                          {aluno.nome}
+                        </label>
+                        {presencas[aluno.id] && (
+                          <Badge variant="default" className="text-xs">
+                            Presente
+                          </Badge>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <Separator />
+
+                  <div className="flex items-center justify-between pt-2">
+                    <div className="text-sm text-muted-foreground">
+                      {Object.values(presencas).filter(Boolean).length} de {alunosTurma.length} alunos presentes
                     </div>
-                    <div>
-                      <span className="text-muted-foreground">Valor Total:</span>
-                      <span className="ml-2 font-medium">{atividadeSelecionada.valorTotal} pts</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Etapa:</span>
-                      <span className="ml-2 font-medium">{atividadeSelecionada.etapa}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Aulas:</span>
-                      <span className="ml-2 font-medium">{atividadeSelecionada.quantidadeAulas}</span>
-                    </div>
+                    <Button
+                      onClick={salvarChamada}
+                      disabled={loading || !turmaSelected || !atividadeSelected}
+                      className="gap-2"
+                    >
+                      {loading ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          Salvando...
+                        </>
+                      ) : (
+                        <>
+                          <CheckSquare size={16} />
+                          Salvar Chamada
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="lote" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="w-5 h-5" />
+                Chamada em Lote
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="turma-lote">Turma *</Label>
+                  <Select 
+                    value={turmaSelected} 
+                    onValueChange={setTurmaSelected}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione uma turma" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {turmasDisponiveis.map((turma) => (
+                        <SelectItem key={turma.id} value={turma.id}>
+                          {turma.nome} - {turma.serie}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="atividade-lote">Atividade *</Label>
+                  <Select 
+                    value={atividadeSelected} 
+                    onValueChange={setAtividadeSelected}
+                    disabled={!turmaSelected}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione uma atividade" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {atividadesTurma.map((atividade) => (
+                        <SelectItem key={atividade.id} value={atividade.id}>
+                          {atividade.nome} - Etapa {atividade.etapa}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="etapa-lote">Etapa *</Label>
+                  <Select 
+                    value={etapaLote.toString()} 
+                    onValueChange={(value) => setEtapaLote(Number(value) as 1 | 2 | 3)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione a etapa" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">Etapa 1</SelectItem>
+                      <SelectItem value="2">Etapa 2</SelectItem>
+                      <SelectItem value="3">Etapa 3</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="data-inicio-lote">Data Início *</Label>
+                  <Input
+                    id="data-inicio-lote"
+                    type="date"
+                    value={dataInicioLote}
+                    onChange={(e) => setDataInicioLote(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="data-fim-lote">Data Fim *</Label>
+                  <Input
+                    id="data-fim-lote"
+                    type="date"
+                    value={dataFimLote}
+                    onChange={(e) => setDataFimLote(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <Button
+                onClick={executarChamadaLote}
+                disabled={loading || !turmaSelected || !atividadeSelected || !dataInicioLote || !dataFimLote}
+                className="w-full gap-2"
+              >
+                {loading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    Executando Lote...
+                  </>
+                ) : (
+                  <>
+                    <Calendar size={16} />
+                    Executar Chamada em Lote
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="aleatorio" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Target className="w-5 h-5" />
+                Chamada 80% Aleatória
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="bg-amber-50 border border-amber-200 p-4 rounded-lg">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5" />
+                  <div className="text-sm text-amber-800">
+                    <p className="font-medium">Chamada Aleatória 80%</p>
+                    <p>Esta função marca automaticamente 80% dos alunos como presentes de forma aleatória.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="turma-80">Turma *</Label>
+                  <Select 
+                    value={turmaSelected} 
+                    onValueChange={setTurmaSelected}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione uma turma" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {turmasDisponiveis.map((turma) => (
+                        <SelectItem key={turma.id} value={turma.id}>
+                          {turma.nome} - {turma.serie}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="atividade-80">Atividade *</Label>
+                  <Select 
+                    value={atividadeSelected} 
+                    onValueChange={setAtividadeSelected}
+                    disabled={!turmaSelected}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione uma atividade" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {atividadesTurma.map((atividade) => (
+                        <SelectItem key={atividade.id} value={atividade.id}>
+                          {atividade.nome} - Etapa {atividade.etapa}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="data-80">Data da Chamada *</Label>
+                  <Input
+                    id="data-80"
+                    type="date"
+                    value={dataChamada}
+                    onChange={(e) => setDataChamada(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {alunosTurma.length > 0 && (
+                <div className="bg-muted/50 p-4 rounded-lg">
+                  <p className="text-sm text-muted-foreground">
+                    <strong>Alunos na turma:</strong> {alunosTurma.length} •
+                    <strong> Serão marcados como presentes:</strong> {Math.ceil(alunosTurma.length * 0.8)} alunos (80%)
+                  </p>
+                </div>
+              )}
+
+              <Button
+                onClick={executarChamada80Porcento}
+                disabled={loading || !turmaSelected || !atividadeSelected || !dataChamada}
+                className="w-full gap-2"
+                variant="secondary"
+              >
+                {loading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    Gerando Chamada...
+                  </>
+                ) : (
+                  <>
+                    <Target size={16} />
+                    Gerar Chamada 80% Aleatória
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="historico" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="w-5 h-5" />
+                Histórico de Chamadas
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {!turmaSelected ? (
+                <div className="text-center py-8">
+                  <Users className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                  <h3 className="text-lg font-medium mb-2">Selecione uma turma</h3>
+                  <p className="text-muted-foreground">
+                    Escolha uma turma para ver o histórico de chamadas
+                  </p>
+                  <div className="mt-4">
+                    <Select 
+                      value={turmaSelected} 
+                      onValueChange={setTurmaSelected}
+                    >
+                      <SelectTrigger className="w-64 mx-auto">
+                        <SelectValue placeholder="Selecione uma turma" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {turmasDisponiveis.map((turma) => (
+                          <SelectItem key={turma.id} value={turma.id}>
+                            {turma.nome} - {turma.serie}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              ) : chamadasTurma.length === 0 ? (
+                <div className="text-center py-8">
+                  <Calendar className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                  <h3 className="text-lg font-medium mb-2">Nenhuma chamada encontrada</h3>
+                  <p className="text-muted-foreground">
+                    Esta turma ainda não possui chamadas registradas
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-medium">
+                      Chamadas de {turmas.find(t => t.id === turmaSelected)?.nome}
+                    </h3>
+                    <Badge variant="secondary">
+                      {chamadasTurma.length} chamada{chamadasTurma.length !== 1 ? 's' : ''}
+                    </Badge>
+                  </div>
+
+                  <div className="grid gap-4">
+                    {chamadasTurma.map((chamada) => {
+                      const atividade = atividades.find(a => a.id === chamada.atividade)
+                      const totalPresentes = Object.values(chamada.alunos).filter(a => a.presente).length
+                      const totalAlunos = Object.keys(chamada.alunos).length
+
+                      return (
+                        <Card key={chamada.id} className="hover:shadow-md transition-shadow">
+                          <CardContent className="p-4">
+                            <div className="flex items-center justify-between">
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                  <h4 className="font-medium">{atividade?.nome || 'Atividade não encontrada'}</h4>
+                                  <Badge variant="outline">Etapa {atividade?.etapa}</Badge>
+                                </div>
+                                <p className="text-sm text-muted-foreground">
+                                  {new Date(chamada.data).toLocaleDateString('pt-BR')}
+                                </p>
+                                <p className="text-sm">
+                                  <strong>{totalPresentes}</strong> de <strong>{totalAlunos}</strong> alunos presentes
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setChamadaVisualizacao(chamada)}
+                                  className="gap-2"
+                                >
+                                  <Eye size={16} />
+                                  Ver
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => deletarChamada(chamada.id)}
+                                  className="gap-2 text-destructive hover:text-destructive"
+                                >
+                                  <Trash size={16} />
+                                  Deletar
+                                </Button>
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      )
+                    })}
                   </div>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          {/* Lista de Alunos */}
-          {alunosTurma.length > 0 && atividadeSelected && (
+          {chamadaVisualizacao && (
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2">
-                    <Clock className="w-5 h-5" />
-                    Lista de Presença - {alunosTurma.length} alunos
-                  </CardTitle>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={selectAllPresente}
-                      className="flex items-center gap-2"
-                    >
-                      <CheckCircle className="w-4 h-4" />
-                      Todos Presentes
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={selectAllAusente}
-                      className="flex items-center gap-2"
-                    >
-                      <XCircle className="w-4 h-4" />
-                      Todos Ausentes
-                    </Button>
-                  </div>
-                </div>
+                <CardTitle className="flex items-center justify-between">
+                  <span>Detalhes da Chamada</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setChamadaVisualizacao(null)}
+                  >
+                    <X size={16} />
+                  </Button>
+                </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-3">
-                  {alunosTurma.map((aluno) => {
-                    const presente = presencas[aluno.id] || false
-                    const pontos = calcularPontos(presente)
-                    
-                    return (
-                      <div
-                        key={aluno.id}
-                        className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors"
-                      >
-                        <div className="flex items-center gap-3">
-                          <Checkbox
-                            checked={presente}
-                            onCheckedChange={(checked) => 
-                              handlePresencaChange(aluno.id, checked as boolean)
-                            }
-                          />
-                          <div>
-                            <p className="font-medium text-foreground">{aluno.nome}</p>
-                            <p className="text-sm text-muted-foreground">{aluno.email}</p>
-                          </div>
-                        </div>
-                        
-                        <div className="flex items-center gap-2">
-                          {atividadeSelecionada?.tipo === 'Participação' && (
-                            <Badge variant={presente ? "default" : "secondary"}>
-                              {pontos.toFixed(2)} pts
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div>
+                      <span className="font-medium">Data:</span>
+                      <p>{new Date(chamadaVisualizacao.data).toLocaleDateString('pt-BR')}</p>
+                    </div>
+                    <div>
+                      <span className="font-medium">Atividade:</span>
+                      <p>{atividades.find(a => a.id === chamadaVisualizacao.atividade)?.nome}</p>
+                    </div>
+                    <div>
+                      <span className="font-medium">Presentes:</span>
+                      <p>{Object.values(chamadaVisualizacao.alunos).filter(a => a.presente).length}</p>
+                    </div>
+                    <div>
+                      <span className="font-medium">Total:</span>
+                      <p>{Object.keys(chamadaVisualizacao.alunos).length}</p>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    <h4 className="font-medium">Lista de Alunos</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
+                      {Object.entries(chamadaVisualizacao.alunos).map(([alunoId, dadosAluno]) => {
+                        const aluno = alunos.find(a => a.id === alunoId)
+                        return (
+                          <div key={alunoId} className="flex items-center justify-between p-2 bg-muted/50 rounded">
+                            <span className="text-sm">{aluno?.nome || 'Aluno não encontrado'}</span>
+                            <Badge variant={dadosAluno.presente ? 'default' : 'secondary'}>
+                              {dadosAluno.presente ? 'Presente' : 'Ausente'}
                             </Badge>
-                          )}
-                          <Badge variant={presente ? "default" : "destructive"}>
-                            {presente ? 'Presente' : 'Ausente'}
-                          </Badge>
-                        </div>
-                      </div>
-                    )
-                  })}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
                 </div>
-                
-                <div className="mt-6 pt-4 border-t">
-                  <Button
-                    onClick={handleSalvarChamada}
-                    disabled={loading || !turmaSelected || !atividadeSelected}
-                    className="w-full"
-                  >
-                    <Save className="w-4 h-4 mr-2" />
-                    {loading ? 'Salvando...' : 'Salvar Chamada'}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Empty States */}
-          {!turmaSelected && (
-            <Card>
-              <CardContent className="text-center py-8">
-                <Users className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-medium mb-2">Selecione uma turma</h3>
-                <p className="text-muted-foreground">
-                  Escolha uma turma para começar o lançamento da chamada
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
-          {turmaSelected && atividadesTurma.length === 0 && (
-            <Card>
-              <CardContent className="text-center py-8">
-                <Calendar className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-medium mb-2">Nenhuma atividade encontrada</h3>
-                <p className="text-muted-foreground">
-                  Esta turma não possui atividades cadastradas
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
-          {turmaSelected && alunosTurma.length === 0 && (
-            <Card>
-              <CardContent className="text-center py-8">
-                <Users className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-medium mb-2">Nenhum aluno encontrado</h3>
-                <p className="text-muted-foreground">
-                  Esta turma não possui alunos cadastrados
-                </p>
               </CardContent>
             </Card>
           )}
         </TabsContent>
       </Tabs>
+
+      {!turmaSelected && (
+        <Card>
+          <CardContent className="text-center py-8">
+            <BookOpen className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-medium mb-2">Selecione uma turma para começar</h3>
+            <p className="text-muted-foreground">
+              Escolha uma turma para fazer chamadas e gerenciar presenças
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {turmaSelected && atividadesTurma.length === 0 && (
+        <Card>
+          <CardContent className="text-center py-8">
+            <Calendar className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-medium mb-2">Nenhuma atividade encontrada</h3>
+            <p className="text-muted-foreground">
+              Esta turma não possui atividades cadastradas
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {turmaSelected && alunosTurma.length === 0 && (
+        <Card>
+          <CardContent className="text-center py-8">
+            <Users className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-medium mb-2">Nenhum aluno encontrado</h3>
+            <p className="text-muted-foreground">
+              Esta turma não possui alunos cadastrados
+            </p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

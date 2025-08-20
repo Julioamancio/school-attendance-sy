@@ -16,46 +16,39 @@ import { useEffect, useState } from 'react'
 
 interface DashboardProps {
   user: User
-  onPageChange?: (page: 'analytics') => void
+  onPageChange?: (page: 'analytics' | 'turmas' | 'professores' | 'alunos' | 'atividades' | 'chamada' | 'resultados' | 'configuracoes') => void
 }
 
 interface Turma {
   id: string
   nome: string
-  ano: string
-  periodo: 'Manhã' | 'Tarde' | 'Noite'
-  professorId?: string
-  professorNome?: string
+  serie: string
+  turno: string
+  professor?: string
+  ano: number
+  cor: string
   totalAlunos: number
 }
 
 interface Aluno {
   id: string
   nome: string
-  email: string
-  turmaId: string
-  turmaNome: string
-  dataNascimento: string
-  responsavel: string
-  telefoneResponsavel: string
+  turma: string
+  matricula: string
+  email?: string
 }
 
 interface Atividade {
   id: string
   nome: string
-  descricao: string
-  turmaId: string
-  turmaNome: string
-  tipo: 'Comum' | 'Participação'
-  valorTotal: number
-  etapa: number
-  quantidadeAulas: number
-  diaSemana: string
-  dataInicial: string
-  dataFinal: string
-  professorId: string
-  professorNome: string
-  createdAt: string
+  tipo: 'COMUM' | 'PARTICIPACAO'
+  turma: string
+  etapa: 1 | 2 | 3
+  pontos: number
+  dataInicial?: string
+  dataFinal?: string
+  diasSemana?: string[]
+  aulasPrevisas?: number
 }
 
 interface Professor {
@@ -70,15 +63,17 @@ interface Professor {
 
 interface Chamada {
   id: string
-  atividadeId: string
-  turmaId: string
+  turma: string
+  atividade: string
   data: string
-  presencas: Record<string, boolean>
-  pontosAtribuidos: Record<string, number>
-  etapa: number
-  tipo: 'normal' | 'lote' | '80%'
-  createdAt: string
-  createdBy: string
+  alunos: {
+    [alunoId: string]: {
+      presente: boolean
+      pontos: number
+    }
+  }
+  criado: string
+  editado?: string
 }
 
 export function Dashboard({ user, onPageChange }: DashboardProps) {
@@ -113,8 +108,12 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
       if (user.role === 'PROFESSOR') {
         const turmasVinculadas = user.turmasVinculadas || []
         newStats.turmasUsuario = turmasVinculadas.length
-        newStats.atividadesUsuario = atividades.filter(a => a.professorId === user.id).length
-        newStats.chamadasUsuario = chamadas.filter(c => c.createdBy === user.id).length
+        newStats.atividadesUsuario = atividades.filter(a => 
+          turmasVinculadas.includes(a.turma)
+        ).length
+        newStats.chamadasUsuario = chamadas.filter(c => 
+          turmasVinculadas.includes(c.turma)
+        ).length
       } else {
         newStats.turmasUsuario = newStats.totalTurmas
         newStats.atividadesUsuario = newStats.totalAtividades
@@ -128,16 +127,24 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
   }, [turmas, alunos, atividades, chamadas, user])
 
   const getRecentActivities = () => {
+    const turmasUsuario = user.role === 'ADM' ? 
+      turmas.map(t => t.id) : 
+      (user.turmasVinculadas || [])
+    
     return atividades
-      .filter(a => user.role === 'ADM' || a.professorId === user.id)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .filter(a => turmasUsuario.includes(a.turma))
+      .sort((a, b) => new Date(b.dataInicial || '').getTime() - new Date(a.dataInicial || '').getTime())
       .slice(0, 5)
   }
 
   const getRecentChamadas = () => {
+    const turmasUsuario = user.role === 'ADM' ? 
+      turmas.map(t => t.id) : 
+      (user.turmasVinculadas || [])
+    
     return chamadas
-      .filter(c => user.role === 'ADM' || c.createdBy === user.id)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .filter(c => turmasUsuario.includes(c.turma))
+      .sort((a, b) => new Date(b.criado).getTime() - new Date(a.criado).getTime())
       .slice(0, 5)
   }
 
@@ -241,22 +248,25 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
           <CardContent>
             {recentActivities.length > 0 ? (
               <div className="space-y-3">
-                {recentActivities.map((atividade) => (
-                  <div
-                    key={atividade.id}
-                    className="flex items-center justify-between p-3 border rounded-lg"
-                  >
-                    <div className="flex-1">
-                      <p className="font-medium text-sm">{atividade.nome}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {atividade.turmaNome} • Etapa {atividade.etapa}
-                      </p>
+                {recentActivities.map((atividade) => {
+                  const turma = turmas.find(t => t.id === atividade.turma)
+                  return (
+                    <div
+                      key={atividade.id}
+                      className="flex items-center justify-between p-3 border rounded-lg"
+                    >
+                      <div className="flex-1">
+                        <p className="font-medium text-sm">{atividade.nome}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {turma?.nome} • Etapa {atividade.etapa}
+                        </p>
+                      </div>
+                      <Badge variant={atividade.tipo === 'PARTICIPACAO' ? 'default' : 'secondary'}>
+                        {atividade.tipo === 'PARTICIPACAO' ? 'Participação' : 'Comum'}
+                      </Badge>
                     </div>
-                    <Badge variant={atividade.tipo === 'Participação' ? 'default' : 'secondary'}>
-                      {atividade.tipo}
-                    </Badge>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             ) : (
               <div className="text-center py-4 text-muted-foreground">
@@ -279,10 +289,10 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
             {recentChamadas.length > 0 ? (
               <div className="space-y-3">
                 {recentChamadas.map((chamada) => {
-                  const atividade = atividades.find(a => a.id === chamada.atividadeId)
-                  const turma = turmas.find(t => t.id === chamada.turmaId)
-                  const totalPresentes = Object.values(chamada.presencas).filter(Boolean).length
-                  const totalAlunos = Object.keys(chamada.presencas).length
+                  const atividade = atividades.find(a => a.id === chamada.atividade)
+                  const turma = turmas.find(t => t.id === chamada.turma)
+                  const totalPresentes = Object.values(chamada.alunos).filter(a => a.presente).length
+                  const totalAlunos = Object.keys(chamada.alunos).length
                   
                   return (
                     <div
@@ -302,7 +312,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
                           {totalPresentes}/{totalAlunos}
                         </Badge>
                         <p className="text-xs text-muted-foreground mt-1">
-                          {chamada.tipo}
+                          Normal
                         </p>
                       </div>
                     </div>
@@ -349,7 +359,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
             <Button
               variant="outline"
               className="h-auto p-4 justify-start"
-              onClick={() => window.location.reload()}
+              onClick={() => onPageChange?.('chamada')}
             >
               <div className="flex items-center w-full">
                 <CheckSquare className="w-5 h-5 mr-3" />
@@ -367,6 +377,7 @@ export function Dashboard({ user, onPageChange }: DashboardProps) {
               <Button
                 variant="outline"
                 className="h-auto p-4 justify-start"
+                onClick={() => onPageChange?.('turmas')}
               >
                 <div className="flex items-center w-full">
                   <Users className="w-5 h-5 mr-3" />

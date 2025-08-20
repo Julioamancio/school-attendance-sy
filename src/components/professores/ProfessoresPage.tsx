@@ -18,14 +18,26 @@ interface Professor {
   id: string
   nome: string
   email: string
-  telefone: string
   disciplina: string
   turmasVinculadas: string[]
+  telefone: string
+  createdAt: string
+}
+
+interface Turma {
+  id: string
+  nome: string
+  serie: string
+  turno: string
+  professor?: string
+  ano: number
+  cor: string
+  totalAlunos: number
 }
 
 export function ProfessoresPage({ user }: ProfessoresPageProps) {
   const [professores, setProfessores] = useKV<Professor[]>('professores', [])
-  const [turmas] = useKV('turmas', [])
+  const [turmas] = useKV<Turma[]>('turmas', [])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingProfessor, setEditingProfessor] = useState<Professor | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
