@@ -87,6 +87,12 @@ const navItems: NavItem[] = [
     label: 'Configurações',
     icon: <Gear size={20} />,
     roles: ['ADM']
+  },
+  {
+    id: 'debug',
+    label: 'Debug',
+    icon: <Gear size={20} />,
+    roles: ['ADM']
   }
 ]
 

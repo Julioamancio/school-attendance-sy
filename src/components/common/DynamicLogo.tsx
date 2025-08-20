@@ -1,4 +1,5 @@
 import { useKV } from '@github/spark/hooks'
+import { useState, useEffect } from 'react'
 import CONFIG from '@/config/constants'
 
 interface DynamicLogoProps {
@@ -7,34 +8,45 @@ interface DynamicLogoProps {
 }
 
 export function DynamicLogo({ size = 'md', className = '' }: DynamicLogoProps) {
-  const [logoUrl] = useKV('logo_url', CONFIG.LOGO_URL)
+  const [logoUrl] = useKV('logo_url', '')
   const [nomeInstituicao] = useKV('nome_instituicao', CONFIG.SCHOOL_NAME)
   const [descricaoInstituicao] = useKV('descricao_instituicao', CONFIG.APP_NAME)
+  const [logoError, setLogoError] = useState(false)
+  const [currentLogoUrl, setCurrentLogoUrl] = useState('')
+
+  // Controla qual logo exibir com estado estável
+  useEffect(() => {
+    if (logoUrl && logoUrl.trim() !== '') {
+      setCurrentLogoUrl(logoUrl)
+      setLogoError(false)
+    } else {
+      setCurrentLogoUrl('')
+    }
+  }, [logoUrl])
 
   const sizeClasses = {
-    sm: 'h-10 w-10 object-contain',
-    md: 'h-14 w-14 object-contain', 
-    lg: 'h-18 w-18 object-contain'
+    sm: 'h-8 w-8 object-contain',
+    md: 'h-12 w-12 object-contain', 
+    lg: 'h-16 w-16 object-contain'
   }
 
   const textClasses = {
     sm: 'text-xs',
     md: 'text-sm',
-    lg: 'text-lg'
+    lg: 'text-base'
   }
 
-  const hasLogo = logoUrl && logoUrl.trim() !== ''
+  const hasValidLogo = currentLogoUrl && currentLogoUrl.trim() !== '' && !logoError
 
   return (
     <div className={`flex items-center gap-3 ${className}`}>
-      {hasLogo && (
+      {hasValidLogo && (
         <img 
-          src={logoUrl} 
+          src={currentLogoUrl} 
           alt={`Logo ${nomeInstituicao}`}
           className={`${sizeClasses[size]} flex-shrink-0`}
-          onError={(e) => {
-            e.currentTarget.style.display = 'none'
-          }}
+          onError={() => setLogoError(true)}
+          onLoad={() => setLogoError(false)}
         />
       )}
       <div className="flex flex-col min-w-0">

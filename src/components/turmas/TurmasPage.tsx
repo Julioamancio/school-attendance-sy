@@ -43,12 +43,21 @@ export function TurmasPage({ user }: TurmasPageProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingTurma, setEditingTurma] = useState<Turma | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
+  const [dataLoaded, setDataLoaded] = useState(false)
 
   const [formData, setFormData] = useState({
     nome: '',
     etapa: 1,
     turno: 'matutino' as 'matutino' | 'vespertino' | 'noturno'
   })
+
+  // Verificar se os dados foram carregados corretamente
+  useEffect(() => {
+    if (turmas !== undefined && alunos !== undefined && professores !== undefined) {
+      setDataLoaded(true)
+      console.log('Dados carregados:', { turmas: turmas.length, alunos: alunos.length, professores: professores.length })
+    }
+  }, [turmas, alunos, professores])
 
   if (user.role !== 'ADM') {
     return (
@@ -58,9 +67,21 @@ export function TurmasPage({ user }: TurmasPageProps) {
     )
   }
 
+  if (!dataLoaded) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center">
+          <GraduationCap className="w-12 h-12 text-muted-foreground mx-auto mb-4 animate-pulse" />
+          <p className="text-muted-foreground">Carregando dados...</p>
+        </div>
+      </div>
+    )
+  }
+
   // Atualizar contagem de alunos em tempo real
   useEffect(() => {
-    const atualizarContadores = () => {
+    // Só atualiza se turmas existirem para evitar limpar dados válidos
+    if (turmas.length > 0) {
       setTurmas(currentTurmas => 
         currentTurmas.map(turma => ({
           ...turma,
@@ -68,16 +89,14 @@ export function TurmasPage({ user }: TurmasPageProps) {
         }))
       )
     }
+  }, [alunos]) // Remove setTurmas das dependências para evitar loops
 
-    atualizarContadores()
-  }, [alunos, setTurmas])
-
-  // Filtrar turmas com base na busca
-  const turmasFiltered = turmas.filter(turma =>
-    turma.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    turma.etapa.toString().includes(searchTerm) ||
-    turma.turno.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  // Filtrar turmas com base na busca - garantir que turmas seja array válido
+  const turmasFiltered = Array.isArray(turmas) ? turmas.filter(turma =>
+    turma?.nome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    turma?.etapa?.toString().includes(searchTerm) ||
+    turma?.turno?.toLowerCase().includes(searchTerm.toLowerCase())
+  ) : []
 
   const resetForm = () => {
     setFormData({
@@ -175,8 +194,13 @@ export function TurmasPage({ user }: TurmasPageProps) {
         <div>
           <h1 className="text-3xl font-bold">Turmas</h1>
           <p className="text-muted-foreground">
-            Gerencie as turmas do sistema
+            Gerencie as turmas do sistema ({Array.isArray(turmas) ? turmas.length : 0} turmas encontradas)
           </p>
+          {process.env.NODE_ENV === 'development' && (
+            <p className="text-xs text-muted-foreground">
+              Debug: turmas={typeof turmas}, length={Array.isArray(turmas) ? turmas.length : 'N/A'}
+            </p>
+          )}
         </div>
         
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

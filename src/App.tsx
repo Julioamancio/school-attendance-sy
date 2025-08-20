@@ -11,6 +11,7 @@ import { ChamadaPage } from './components/chamada/ChamadaPage'
 import { ResultadosPage } from './components/resultados/ResultadosPage'
 import { AnalyticsPage } from './components/analytics/AnalyticsPage'
 import { ConfiguracoesPage } from './components/configuracoes/ConfiguracoesPage'
+import { DataDiagnostics } from './components/debug/DataDiagnostics'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
 import { DataMigration } from './components/common/DataMigration'
 import { Toaster } from 'sonner'
@@ -25,7 +26,7 @@ export interface User {
   turmasVinculadas?: string[]
 }
 
-export type Page = 'dashboard' | 'turmas' | 'professores' | 'alunos' | 'atividades' | 'chamada' | 'resultados' | 'analytics' | 'configuracoes'
+export type Page = 'dashboard' | 'turmas' | 'professores' | 'alunos' | 'atividades' | 'chamada' | 'resultados' | 'analytics' | 'configuracoes' | 'debug'
 
 // CSA Chamada Application - All components created and exports resolved
 function App() {
@@ -62,6 +63,8 @@ function App() {
         return <AnalyticsPage user={currentUser} />
       case 'configuracoes':
         return <ConfiguracoesPage user={currentUser} />
+      case 'debug':
+        return <DataDiagnostics />
       default:
         return <Dashboard user={currentUser} />
     }

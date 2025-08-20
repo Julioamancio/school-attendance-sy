@@ -5,17 +5,19 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Separator } from '@/components/ui/separator'
 import { toast } from 'sonner'
-import { Gear, Image, Info, Save } from '@phosphor-icons/react'
+import { Gear, Image, Info, Save, Trash2, Warning } from '@phosphor-icons/react'
 import { User } from '../../App'
 import CONFIG from '@/config/constants'
+import { resetSpecificData } from '@/utils/dataReset'
 
 interface ConfiguracoesPageProps {
   user: User
 }
 
 export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
-  const [logoUrl, setLogoUrl] = useKV('logo_url', CONFIG.LOGO_URL)
+  const [logoUrl, setLogoUrl] = useKV('logo_url', '')
   const [nomeInstituicao, setNomeInstituicao] = useKV('nome_instituicao', CONFIG.SCHOOL_NAME)
   const [descricaoInstituicao, setDescricaoInstituicao] = useKV('descricao_instituicao', CONFIG.APP_NAME)
   const [emailContato, setEmailContato] = useKV('email_contato', 'contato@csa.edu.br')
@@ -32,7 +34,7 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
 
   // Sincronizar valores temporários com os valores persistidos
   useEffect(() => {
-    setTempLogoUrl(logoUrl)
+    setTempLogoUrl(logoUrl || '')
     setTempNome(nomeInstituicao)
     setTempDescricao(descricaoInstituicao)
     setTempEmail(emailContato)
@@ -52,12 +54,12 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
     setSalvando(true)
     try {
       await Promise.all([
-        setLogoUrl(tempLogoUrl),
-        setNomeInstituicao(tempNome),
-        setDescricaoInstituicao(tempDescricao),
-        setEmailContato(tempEmail),
-        setTelefoneContato(tempTelefone),
-        setEnderecoInstituicao(tempEndereco)
+        setLogoUrl(tempLogoUrl.trim()),
+        setNomeInstituicao(tempNome.trim() || CONFIG.SCHOOL_NAME),
+        setDescricaoInstituicao(tempDescricao.trim() || CONFIG.APP_NAME),
+        setEmailContato(tempEmail.trim()),
+        setTelefoneContato(tempTelefone.trim()),
+        setEnderecoInstituicao(tempEndereco.trim())
       ])
       
       toast.success('Configurações salvas com sucesso!')
@@ -69,9 +71,22 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
     }
   }
 
+  const handleResetData = async (dataType: string, displayName: string) => {
+    if (confirm(`Tem certeza que deseja resetar todos os dados de ${displayName}? Esta ação não pode ser desfeita.`)) {
+      try {
+        await resetSpecificData(dataType)
+        toast.success(`Dados de ${displayName} resetados com sucesso!`)
+        // Força um reload da página para atualizar os dados
+        window.location.reload()
+      } catch (error) {
+        toast.error(`Erro ao resetar dados de ${displayName}`)
+      }
+    }
+  }
+
   const hasChanges = () => {
     return (
-      tempLogoUrl !== logoUrl ||
+      tempLogoUrl !== (logoUrl || '') ||
       tempNome !== nomeInstituicao ||
       tempDescricao !== descricaoInstituicao ||
       tempEmail !== emailContato ||
@@ -112,7 +127,7 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
                     placeholder="https://exemplo.com/logo.png"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Insira a URL de uma imagem para usar como logo
+                    Insira a URL de uma imagem para usar como logo (deixe vazio para não usar logo)
                   </p>
                 </div>
 
@@ -140,15 +155,16 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
               {/* Preview do Logo */}
               <div className="space-y-2">
                 <Label>Preview do Logo</Label>
-                <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-6 flex items-center justify-center">
+                <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-6 flex items-center justify-center min-h-[120px]">
                   {tempLogoUrl && tempLogoUrl.trim() !== '' ? (
                     <img
                       src={tempLogoUrl}
                       alt="Preview do Logo"
-                      className="max-h-24 max-w-full object-contain"
+                      className="max-h-20 max-w-full object-contain"
                       onError={(e) => {
                         e.currentTarget.style.display = 'none'
-                        e.currentTarget.nextElementSibling?.classList.remove('hidden')
+                        const errorDiv = e.currentTarget.parentElement?.querySelector('.error-msg')
+                        if (errorDiv) errorDiv.classList.remove('hidden')
                       }}
                     />
                   ) : (
@@ -157,8 +173,8 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
                       <p className="text-sm">Nenhuma imagem</p>
                     </div>
                   )}
-                  <div className="hidden text-center text-muted-foreground">
-                    <Image className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                  <div className="error-msg hidden text-center text-muted-foreground">
+                    <Warning className="w-12 h-12 mx-auto mb-2 opacity-50" />
                     <p className="text-sm">Erro ao carregar imagem</p>
                   </div>
                 </div>
@@ -231,6 +247,52 @@ export function ConfiguracoesPage({ user }: ConfiguracoesPageProps) {
                 <p className="font-medium text-muted-foreground">Última Atualização</p>
                 <p>{new Date().toLocaleDateString('pt-BR')}</p>
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Utilitários de Sistema */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Warning className="w-5 h-5 text-destructive" />
+              Utilitários de Sistema
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Use estes utilitários apenas se encontrar problemas com os dados do sistema.
+            </p>
+            
+            <Separator />
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <Button
+                variant="outline"
+                className="justify-start text-destructive border-destructive/20 hover:bg-destructive/5"
+                onClick={() => handleResetData('turmas', 'Turmas')}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Reset Turmas
+              </Button>
+              
+              <Button
+                variant="outline"
+                className="justify-start text-destructive border-destructive/20 hover:bg-destructive/5"
+                onClick={() => handleResetData('alunos', 'Alunos')}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Reset Alunos
+              </Button>
+              
+              <Button
+                variant="outline"
+                className="justify-start text-destructive border-destructive/20 hover:bg-destructive/5"
+                onClick={() => handleResetData('atividades', 'Atividades')}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Reset Atividades
+              </Button>
             </div>
           </CardContent>
         </Card>
