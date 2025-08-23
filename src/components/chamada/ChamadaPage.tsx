@@ -63,7 +63,7 @@ export function ChamadaPage({ user }: ChamadaPageProps) {
   const [turmas] = useKV<Turma[]>('turmas', [])
   const [alunos] = useKV<Aluno[]>('alunos', [])
   const [atividades] = useKV<Atividade[]>('atividades', [])
-  const [registrosChamada, setRegistrosChamada] = useKV<RegistroChamada[]>('registros_chamada', [])
+  const [registrosChamada, setRegistrosChamada] = useKV<RegistroChamada[]>('chamadas', [])
   
   const [selectedTurma, setSelectedTurma] = useState('')
   const [selectedAtividade, setSelectedAtividade] = useState('')
