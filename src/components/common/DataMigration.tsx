@@ -2,6 +2,8 @@ import { useKV } from '@github/spark/hooks'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 
+const kv = window?.spark?.kv
+
 interface LegacyTurma {
   id: string
   nome: string
@@ -127,8 +129,12 @@ export function DataMigration() {
   }
 
   const migrateTurmas = async () => {
+    if (!kv) {
+      console.warn('KV storage unavailable')
+      return
+    }
     try {
-      const legacyTurmas = await spark.kv.get<LegacyTurma[]>('turmas')
+      const legacyTurmas = await kv.get<LegacyTurma[]>('turmas')
       if (!legacyTurmas || legacyTurmas.length === 0) return
 
       let needsMigration = false
@@ -159,8 +165,12 @@ export function DataMigration() {
   }
 
   const migrateAlunos = async () => {
+    if (!kv) {
+      console.warn('KV storage unavailable')
+      return
+    }
     try {
-      const legacyAlunos = await spark.kv.get<LegacyAluno[]>('alunos')
+      const legacyAlunos = await kv.get<LegacyAluno[]>('alunos')
       if (!legacyAlunos || legacyAlunos.length === 0) return
 
       let needsMigration = false
@@ -189,8 +199,12 @@ export function DataMigration() {
   }
 
   const migrateAtividades = async () => {
+    if (!kv) {
+      console.warn('KV storage unavailable')
+      return
+    }
     try {
-      const legacyAtividades = await spark.kv.get<LegacyAtividade[]>('atividades')
+      const legacyAtividades = await kv.get<LegacyAtividade[]>('atividades')
       if (!legacyAtividades || legacyAtividades.length === 0) return
 
       let needsMigration = false
@@ -232,8 +246,12 @@ export function DataMigration() {
   }
 
   const migrateProfessores = async () => {
+    if (!kv) {
+      console.warn('KV storage unavailable')
+      return
+    }
     try {
-      const legacyProfessores = await spark.kv.get<LegacyProfessor[]>('professores')
+      const legacyProfessores = await kv.get<LegacyProfessor[]>('professores')
       if (!legacyProfessores || legacyProfessores.length === 0) return
 
       const migratedProfessores: NewProfessor[] = legacyProfessores.map(professor => ({
@@ -251,9 +269,13 @@ export function DataMigration() {
   }
 
   const migrateRegistrosChamada = async () => {
+    if (!kv) {
+      console.warn('KV storage unavailable')
+      return
+    }
     try {
       // Primeiro, tentar migrar de registros_chamada para chamadas
-      const legacyRegistros = await spark.kv.get<LegacyRegistroChamada[]>('registros_chamada')
+      const legacyRegistros = await kv.get<LegacyRegistroChamada[]>('registros_chamada')
       if (legacyRegistros && legacyRegistros.length > 0) {
         const migratedRegistros: NewRegistroChamada[] = legacyRegistros.map(registro => ({
           id: registro.id,
@@ -268,12 +290,12 @@ export function DataMigration() {
 
         await setRegistrosChamada(migratedRegistros)
         // Limpar a chave antiga após migração
-        await spark.kv.delete('registros_chamada')
+        await kv.delete('registros_chamada')
         console.log('Registros de chamada migrados de registros_chamada para chamadas')
       }
 
       // Verificar se há dados duplicados ou inconsistentes
-      const chamadasAtuais = await spark.kv.get<NewRegistroChamada[]>('chamadas')
+      const chamadasAtuais = await kv.get<NewRegistroChamada[]>('chamadas')
       if (chamadasAtuais && chamadasAtuais.length > 0) {
         // Remover duplicatas baseado em ID
         const chamadasUnicas = chamadasAtuais.filter((chamada, index, self) => 
