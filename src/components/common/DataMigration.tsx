@@ -1,6 +1,5 @@
 import { useKV } from '@github/spark/hooks'
 import { useEffect } from 'react'
-import { toast } from 'sonner'
 
 interface LegacyTurma {
   id: string
@@ -86,17 +85,6 @@ interface NewProfessor {
   turmasVinculadas: string[]
 }
 
-interface LegacyRegistroChamada {
-  id: string
-  alunoId: string
-  atividadeId: string
-  turmaId: string
-  data: string
-  presente: boolean
-  pontosGanhos?: number
-  etapa?: number
-}
-
 interface NewRegistroChamada {
   id: string
   alunoId: string
@@ -113,10 +101,7 @@ export function DataMigration() {
   const [alunos, setAlunos] = useKV<NewAluno[]>('alunos', [])
   const [atividades, setAtividades] = useKV<NewAtividade[]>('atividades', [])
   const [professores, setProfessores] = useKV<NewProfessor[]>('professores', [])
-  const [registrosChamada, setRegistrosChamada] = useKV<NewRegistroChamada[]>('chamadas', [])
-
-  // Também migrar de registros_chamada para chamadas se necessário
-  const [, setChamadasLegacy] = useKV<NewRegistroChamada[]>('registros_chamada', [])
+  const [, setRegistrosChamada] = useKV<NewRegistroChamada[]>('chamadas', [])
 
   const normalizeTurno = (turno: string): 'matutino' | 'vespertino' | 'noturno' => {
     const turnoLower = turno.toLowerCase()
@@ -252,42 +237,27 @@ export function DataMigration() {
 
   const migrateRegistrosChamada = async () => {
     try {
-      // Primeiro, tentar migrar de registros_chamada para chamadas
-      const legacyRegistros = await spark.kv.get<LegacyRegistroChamada[]>('registros_chamada')
-      if (legacyRegistros && legacyRegistros.length > 0) {
-        const migratedRegistros: NewRegistroChamada[] = legacyRegistros.map(registro => ({
-          id: registro.id,
-          alunoId: registro.alunoId,
-          atividadeId: registro.atividadeId,
-          turmaId: registro.turmaId,
-          data: registro.data,
-          presente: registro.presente,
-          pontosGanhos: registro.pontosGanhos || 0,
-          etapa: registro.etapa || 1
-        }))
-
-        await setRegistrosChamada(migratedRegistros)
-        // Limpar a chave antiga após migração
-        await spark.kv.delete('registros_chamada')
-        console.log('Registros de chamada migrados de registros_chamada para chamadas')
-      }
-
-      // Verificar se há dados duplicados ou inconsistentes
       const chamadasAtuais = await spark.kv.get<NewRegistroChamada[]>('chamadas')
       if (chamadasAtuais && chamadasAtuais.length > 0) {
         // Remover duplicatas baseado em ID
-        const chamadasUnicas = chamadasAtuais.filter((chamada, index, self) => 
+        const chamadasUnicas = chamadasAtuais.filter((chamada, index, self) =>
           index === self.findIndex(c => c.id === chamada.id)
         )
 
         // Validar e corrigir dados incompletos
-        const chamadasValidas = chamadasUnicas.filter(chamada => 
-          chamada.id && chamada.alunoId && chamada.atividadeId && chamada.turmaId && chamada.data
-        ).map(chamada => ({
-          ...chamada,
-          pontosGanhos: chamada.pontosGanhos || 0,
-          etapa: chamada.etapa || 1
-        }))
+        const chamadasValidas = chamadasUnicas
+          .filter(chamada =>
+            chamada.id &&
+            chamada.alunoId &&
+            chamada.atividadeId &&
+            chamada.turmaId &&
+            chamada.data
+          )
+          .map(chamada => ({
+            ...chamada,
+            pontosGanhos: chamada.pontosGanhos || 0,
+            etapa: chamada.etapa || 1
+          }))
 
         if (chamadasValidas.length !== chamadasAtuais.length) {
           await setRegistrosChamada(chamadasValidas)
