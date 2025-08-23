@@ -21,3 +21,19 @@ No problem! If you were just checking things out and don’t need to keep this c
 📄 License For Spark Template Resources 
 
 The Spark Template files and resources from GitHub are licensed under the terms of the MIT license, Copyright GitHub, Inc.
+
+## Build and preview
+
+Compile the project and serve the production build locally:
+
+```bash
+npm run build
+npm start
+```
+
+### Deploying to Render
+
+When deploying on [Render](https://render.com/), use the following commands:
+
+- **Build command:** `npm run build`
+- **Start command:** `npm start`
